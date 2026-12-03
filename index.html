@@ -1,0 +1,1532 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shop in 3D CQ — Demo Giao Diện Thương Mại Điện Tử & Sakuga VFX</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <style>
+    :root {
+      --cq-bg: #ffffff;
+      --cq-paper: #faf9f6;
+      --cq-ink: #111111;
+      --cq-accent: #ff5500;
+      --cq-accent-hover: #e64800;
+      --cq-dark: #0f1115;
+      --cq-dark-surface: #181b22;
+      --sk-accent: #ff5500;
+      --sk-ink: #111111;
+      --sk-shadow: 4px 4px 0px #111111;
+      --sk-shadow-sm: 3px 3px 0px #111111;
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      background-color: var(--cq-paper);
+      color: var(--cq-ink);
+      font-family: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+    }
+    .bg-manga-paper {
+      background-color: var(--cq-paper);
+      background-image: radial-gradient(rgba(17, 17, 17, 0.08) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    .bg-studio-dark {
+      background-color: var(--cq-dark);
+      background-image:
+        linear-gradient(to right, rgba(255, 85, 0, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 85, 0, 0.08) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .bg-halftone-orange {
+      background-image: radial-gradient(rgba(255, 85, 0, 0.25) 1.5px, transparent 1.5px);
+      background-size: 12px 12px;
+    }
+    .manga-box {
+      border: 2px solid var(--cq-ink);
+      box-shadow: var(--sk-shadow);
+      background-color: var(--cq-bg);
+    }
+    .manga-box-sm {
+      border: 2px solid var(--cq-ink);
+      box-shadow: var(--sk-shadow-sm);
+      background-color: var(--cq-bg);
+    }
+    .manga-box-dark {
+      border: 2px solid #27272a;
+      box-shadow: 5px 5px 0px var(--cq-accent);
+      background-color: var(--cq-dark-surface);
+    }
+    @keyframes sakuga-squash {
+      0% { transform: scale(1, 1); }
+      25% { transform: scale(1.08, 0.9); }
+      55% { transform: scale(0.95, 1.06); }
+      80% { transform: scale(1.02, 0.98); }
+      100% { transform: scale(1, 1); }
+    }
+    @keyframes sakuga-pop-in {
+      0% { opacity: 0; transform: translateY(10px) scale(0.92); }
+      65% { opacity: 1; transform: translateY(-3px) scale(1.03); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes sakuga-float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-sakuga-squash { animation: sakuga-squash 360ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .animate-sakuga-pop { animation: sakuga-pop-in 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .animate-sakuga-float { animation: sakuga-float 3.5s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-sakuga-squash, .animate-sakuga-pop, .animate-sakuga-float { animation: none !important; }
+      * { scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-manga-paper text-[#111111]">
+
+  <!-- Banner thông báo bản Demo Tĩnh -->
+  <div id="demo-banner" class="border-b-2 border-[#111111] bg-[#FF5500] px-4 py-1.5 text-center text-xs font-extrabold text-white">
+    BẢN DEMO GIAO DIỆN TĨNH (GITHUB PAGES) • Dữ liệu giỏ hàng, sản phẩm & đơn hàng lưu tạm trên trình duyệt của bạn.
+    <button onclick="resetDemoData()" class="ml-2 underline hover:text-black cursor-pointer">Khôi phục dữ liệu mẫu</button>
+  </div>
+
+  <!-- Header -->
+  <header id="app-header" class="sticky top-0 z-40 border-b-2 border-[#111111] bg-white/95 backdrop-blur"></header>
+
+  <!-- Ngăn kéo Menu 3 gạch -->
+  <div id="drawer-root"></div>
+
+  <!-- Nội dung chính -->
+  <main id="app-main" class="flex-1"></main>
+
+  <!-- Footer -->
+  <footer id="app-footer"></footer>
+
+  <!-- Toast thông báo -->
+  <div id="toast-root" class="fixed bottom-5 right-5 z-[95] flex max-w-sm flex-col gap-2.5"></div>
+
+  <!-- Modal xem trước Email / Chi tiết -->
+  <div id="modal-root"></div>
+
+  <!-- Canvas Sakuga-VFX toàn màn hình -->
+  <canvas id="sakuga-canvas" aria-hidden="true" class="pointer-events-none fixed inset-0 z-[90] h-full w-full"></canvas>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* ===========================================================
+         1. SVG HÌNH MINH HỌA SẢN PHẨM NHÚNG SẴN (KHÔNG LỖI ĐƯỜNG DẪN)
+         =========================================================== */
+      function svgToDataUri(svg) {
+        return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.trim());
+      }
+
+      const PRODUCT_IMAGES = {
+        headset: svgToDataUri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 320" fill="none"><rect width="400" height="320" fill="#FAF9F6"/><circle cx="200" cy="160" r="120" fill="#FF5500" fill-opacity="0.12" stroke="#111111" stroke-width="3" stroke-dasharray="8 6"/><path d="M135 245H265L250 265H150L135 245Z" fill="#111111" stroke="#111111" stroke-width="4"/><path d="M188 245L194 115H210L220 245H188Z" fill="#181B22" stroke="#111111" stroke-width="4"/><path d="M155 110C155 72 245 72 245 110V126H155V110Z" fill="#FF5500" stroke="#111111" stroke-width="4"/><path d="M140 120C140 60 260 60 260 120" stroke="#111111" stroke-width="6" stroke-linecap="round"/><rect x="122" y="114" width="24" height="44" rx="8" fill="#111111" stroke="#FF5500" stroke-width="3"/><rect x="254" y="114" width="24" height="44" rx="8" fill="#111111" stroke="#FF5500" stroke-width="3"/><text x="200" y="295" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="14" fill="#111111">MECHA HEADSET STAND // 3D CQ</text></svg>'),
+        mecha: svgToDataUri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 320" fill="none"><rect width="400" height="320" fill="#0F1115"/><path d="M40 40H360M40 280H360" stroke="#FF5500" stroke-opacity="0.25" stroke-width="2"/><rect x="165" y="65" width="70" height="58" rx="10" fill="#FFFFFF" stroke="#111111" stroke-width="4"/><rect x="176" y="82" width="48" height="22" rx="4" fill="#111111"/><circle cx="190" cy="93" r="5" fill="#FF5500"/><circle cx="210" cy="93" r="5" fill="#FF5500"/><rect x="155" y="128" width="90" height="75" rx="8" fill="#FF5500" stroke="#FFFFFF" stroke-width="3"/><path d="M120 135H150V195H125V135Z" fill="#FFFFFF" stroke="#111111" stroke-width="3"/><path d="M250 135H280V195H255V135Z" fill="#FFFFFF" stroke="#111111" stroke-width="3"/><rect x="162" y="206" width="28" height="58" rx="6" fill="#FFFFFF" stroke="#111111" stroke-width="3"/><rect x="210" y="206" width="28" height="58" rx="6" fill="#FFFFFF" stroke="#111111" stroke-width="3"/><text x="200" y="295" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="14" fill="#FF5500">ROBOT MECHA CQ-01</text></svg>'),
+        dragon: svgToDataUri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 320" fill="none"><rect width="400" height="320" fill="#FAF9F6"/><path d="M85 215C105 140 165 130 200 165C235 200 285 180 315 110" stroke="#FF5500" stroke-width="24" stroke-linecap="round"/><path d="M85 215C105 140 165 130 200 165C235 200 285 180 315 110" stroke="#111111" stroke-width="4" stroke-dasharray="14 10" stroke-linecap="round"/><polygon points="300,82 342,96 322,126 294,114" fill="#FF5500" stroke="#111111" stroke-width="4"/><circle cx="322" cy="100" r="4" fill="#FFFFFF"/><text x="200" y="290" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="14" fill="#111111">ARTICULATED CRYSTAL DRAGON</text></svg>'),
+        moon: svgToDataUri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 320" fill="none"><rect width="400" height="320" fill="#111111"/><circle cx="200" cy="145" r="82" fill="#FFF7ED" stroke="#FF5500" stroke-width="5"/><circle cx="172" cy="120" r="16" fill="#E4E4E7" stroke="#A1A1AA" stroke-width="2"/><circle cx="232" cy="155" r="22" fill="#E4E4E7" stroke="#A1A1AA" stroke-width="2"/><circle cx="185" cy="175" r="11" fill="#E4E4E7" stroke="#A1A1AA" stroke-width="2"/><path d="M150 232H250L265 256H135L150 232Z" fill="#FF5500" stroke="#FFFFFF" stroke-width="3"/><text x="200" y="295" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="14" fill="#FFFFFF">3D LITHO MOON LAMP</text></svg>'),
+        buddy: svgToDataUri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 320" fill="none"><rect width="400" height="320" fill="#FAF9F6"/><rect x="110" y="95" width="120" height="105" rx="18" fill="#FFFFFF" stroke="#111111" stroke-width="5"/><rect x="128" y="114" width="84" height="46" rx="8" fill="#111111"/><path d="M148 138Q156 128 164 138M178 138Q186 128 194 138" stroke="#FF5500" stroke-width="4" stroke-linecap="round"/><rect x="130" y="200" width="80" height="45" fill="#FF5500" stroke="#111111" stroke-width="4"/><rect x="242" y="135" width="54" height="110" rx="6" fill="#111111"/><rect x="255" y="75" width="12" height="65" fill="#FF5500" stroke="#111111" stroke-width="3"/><text x="200" y="290" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="14" fill="#111111">DESK BUDDY ROBOT</text></svg>'),
+        astro: svgToDataUri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 320" fill="none"><rect width="400" height="320" fill="#0F1115"/><circle cx="200" cy="110" r="46" fill="#FFFFFF" stroke="#111111" stroke-width="4"/><rect x="168" y="88" width="64" height="38" rx="14" fill="#FF5500" stroke="#111111" stroke-width="4"/><path d="M155 162H245L260 232H140L155 162Z" fill="#FFFFFF" stroke="#111111" stroke-width="4"/><rect x="125" y="236" width="150" height="22" rx="4" fill="#FF5500" stroke="#FFFFFF" stroke-width="3"/><text x="200" y="292" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="14" fill="#FF5500">CYBER ASTRONAUT FIGURE</text></svg>'),
+        pot: svgToDataUri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 320" fill="none"><rect width="400" height="320" fill="#FAF9F6"/><path d="M170 135C150 95 180 65 200 95C220 65 250 95 230 135" fill="#22C55E" stroke="#111111" stroke-width="4"/><polygon points="125,135 275,135 245,235 155,235" fill="#FF5500" stroke="#111111" stroke-width="4"/><polygon points="125,135 200,155 155,235" fill="#E64800" stroke="#111111" stroke-width="3"/><rect x="145" y="238" width="110" height="16" rx="4" fill="#111111"/><text x="200" y="292" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="14" fill="#111111">GEOMETRIC PLANTER POT</text></svg>'),
+        stand: svgToDataUri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 320" fill="none"><rect width="400" height="320" fill="#FAF9F6"/><path d="M125 235H275L255 215H145L125 235Z" fill="#111111"/><path d="M155 220L195 95H235L195 220H155Z" fill="#FF5500" stroke="#111111" stroke-width="4"/><rect x="155" y="65" width="90" height="145" rx="14" fill="#FFFFFF" stroke="#111111" stroke-width="5" transform="rotate(-12 200 137)"/><rect x="172" y="88" width="56" height="96" rx="6" fill="#0F1115" transform="rotate(-12 200 137)"/><text x="200" y="292" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="14" fill="#111111">FOLDABLE PHONE STAND</text></svg>'),
+      };
+
+      /* ===========================================================
+         2. SAKUGA-VFX CANVAS ENGINE
+         =========================================================== */
+      const canvas = document.getElementById("sakuga-canvas");
+      const ctx = canvas.getContext("2d");
+      let particles = [];
+      let rafId = null;
+      const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const VFX_WORDS = ["BÙM!", "VÚT!", "XONG!", "TÁCH!", "ĐỈNH!"];
+
+      function runVfxLoop() {
+        const dpr = window.devicePixelRatio || 1;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const next = [];
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vx *= 0.92;
+          p.vy *= 0.92;
+          p.alpha -= p.decay;
+          if (p.alpha <= 0.02) continue;
+
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
+          if (p.kind === "ring") {
+            p.size += 3.2;
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (p.kind === "ray") {
+            const len = p.length || 18;
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = p.size;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x + Math.cos(p.angle) * len, p.y + Math.sin(p.angle) * len);
+            ctx.stroke();
+          } else if (p.kind === "puff") {
+            p.size += 0.45;
+            ctx.fillStyle = p.color;
+            ctx.strokeStyle = p.outline || "#111111";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else if (p.kind === "slash") {
+            const len = (p.length || 52) * (1.2 - p.alpha * 0.3);
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.angle || -0.35);
+            ctx.fillStyle = p.color;
+            ctx.strokeStyle = "#111111";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-len, 0);
+            ctx.quadraticCurveTo(0, -p.size, len, 0);
+            ctx.quadraticCurveTo(0, p.size * 0.4, -len, 0);
+            ctx.fill();
+            ctx.stroke();
+          } else if (p.kind === "chip") {
+            ctx.translate(p.x, p.y);
+            ctx.rotate((p.angle || 0) + (1 - p.alpha) * 4);
+            ctx.fillStyle = p.color;
+            ctx.strokeStyle = "#111111";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(-p.size, 0);
+            ctx.lineTo(0, -p.size * 0.7);
+            ctx.lineTo(p.size, 0);
+            ctx.lineTo(0, p.size * 0.7);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (p.kind === "text") {
+            ctx.translate(p.x, p.y);
+            ctx.rotate(-0.09);
+            ctx.font = "900 15px Arial, sans-serif";
+            ctx.textAlign = "center";
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = "#111111";
+            ctx.strokeText(p.text, 0, 0);
+            ctx.fillStyle = p.color;
+            ctx.fillText(p.text, 0, 0);
+          }
+          ctx.restore();
+          next.push(p);
+        }
+        ctx.restore();
+        particles = next;
+        if (next.length > 0) rafId = requestAnimationFrame(runVfxLoop);
+        else rafId = null;
+      }
+
+      window.triggerSakuga = function (x, y, type, label) {
+        if (reducedMotion) return;
+        const t = type || "impact";
+        if (t === "impact") {
+          particles.push({ x, y, vx: 0, vy: 0, size: 8, alpha: 0.9, decay: 0.06, color: "#FF5500", kind: "ring" });
+          for (let i = 0; i < 10; i++) {
+            const a = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.25;
+            const sp = 4 + Math.random() * 4.5;
+            particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, size: 2.5, alpha: 1, decay: 0.05, color: i % 2 === 0 ? "#FF5500" : "#111111", kind: "ray", angle: a, length: 12 + Math.random() * 10 });
+          }
+          for (let i = 0; i < 5; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 1.5 + Math.random() * 2;
+            particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.8, size: 5 + Math.random() * 5, alpha: 0.85, decay: 0.035, color: "#FFFFFF", outline: "#111111", kind: "puff" });
+          }
+          particles.push({ x: x + (Math.random() * 16 - 8), y: y - 18, vx: 0, vy: -1.4, size: 14, alpha: 1, decay: 0.03, color: "#FF5500", kind: "text", text: label || VFX_WORDS[Math.floor(Math.random() * VFX_WORDS.length)] });
+        } else if (t === "slash") {
+          particles.push({ x, y, vx: 0, vy: 0, size: 9, alpha: 1, decay: 0.06, color: "#FF5500", kind: "slash", angle: -0.35 + (Math.random() - 0.5) * 0.25, length: 54 });
+          for (let i = 0; i < 5; i++) {
+            const a = (Math.random() - 0.5) * Math.PI;
+            particles.push({ x, y, vx: Math.cos(a) * 4, vy: Math.sin(a) * 4, size: 4, alpha: 1, decay: 0.055, color: i % 2 === 0 ? "#FF5500" : "#FFFFFF", kind: "chip", angle: a });
+          }
+        } else if (t === "spark") {
+          for (let i = 0; i < 5; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 2 + Math.random() * 2.5;
+            particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.6, size: 3.5, alpha: 1, decay: 0.06, color: i % 2 === 0 ? "#FF5500" : "#FACC15", kind: "chip", angle: a });
+          }
+        } else if (t === "smoke") {
+          for (let i = 0; i < 7; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 1.2 + Math.random() * 2.2;
+            particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.5, size: 6 + Math.random() * 6, alpha: 0.9, decay: 0.032, color: "#FFFFFF", outline: "#111111", kind: "puff" });
+          }
+        }
+        if (rafId === null) rafId = requestAnimationFrame(runVfxLoop);
+      };
+
+      document.addEventListener("click", function (e) {
+        const btn = e.target.closest("[data-sakuga]");
+        if (!btn) return;
+        const type = btn.getAttribute("data-sakuga") || "impact";
+        const label = btn.getAttribute("data-sakuga-label") || undefined;
+        window.triggerSakuga(e.clientX || window.innerWidth / 2, e.clientY || window.innerHeight / 2, type, label);
+        btn.classList.remove("animate-sakuga-squash");
+        void btn.offsetWidth;
+        btn.classList.add("animate-sakuga-squash");
+      });
+
+      /* ===========================================================
+         3. DỮ LIỆU & LƯU TRỮ DEMO (localStorage)
+         =========================================================== */
+      const STORAGE_KEY = "shop3dcq_github_demo_v1";
+
+      function getInitialSeed() {
+        return {
+          settings: {
+            shopName: "Shop in 3D CQ",
+            tagline: "Xưởng In 3D Sáng Tạo & Gia Công Theo Yêu Cầu (Bambu Lab A1)",
+            phone: "0901 234 567",
+            zaloPhone: "0901234567",
+            zaloUrl: "https://zalo.me/0901234567",
+            email: "contact@3dcq.vn",
+            fanpageName: "Shop in 3D CQ",
+            fanpageUrl: "https://www.facebook.com/shopin3dcq",
+            address: "Quận Bình Thạnh, TP. Hồ Chí Minh (Giao hàng toàn quốc)",
+            printerModel: "Bambu Lab A1 (AMS Lite Ready)",
+            bankId: "MB",
+            bankName: "MB Bank (Ngân hàng Quân Đội)",
+            accountNo: "0901234567",
+            accountName: "SHOP IN 3D CQ",
+          },
+          categories: [
+            { id: "cat-1", name: "Mô hình", slug: "mo-hinh", description: "Mô hình trưng bày, figure, nhân vật và động vật khớp xoay." },
+            { id: "cat-2", name: "Robot", slug: "robot", description: "Robot mecha khớp cử động, linh kiện lắp ráp và decor công nghệ." },
+            { id: "cat-3", name: "Đồ trang trí", slug: "do-trang-tri", description: "Đồ decor góc làm việc, chậu cây đa giác, đèn ngủ in 3D." },
+            { id: "cat-4", name: "Vật dụng tiện ích", slug: "vat-dung-tien-ich", description: "Giá đỡ tai nghe, giá đỡ điện thoại, phụ kiện desk setup." },
+          ],
+          products: [
+            { id: "prod-1", name: "Giá đỡ tai nghe Gaming Mecha CQ", categorySlug: "vat-dung-tien-ich", price: 165000, description: "Giá đỡ tai nghe phong cách Mecha cứng cáp, in từ nhựa PETG chịu lực tốt trên máy Bambu Lab A1. Đế rộng chống lật, bảo vệ headband khỏi bị hằn.", material: "PETG / PLA+", dimensions: "130 x 110 x 245 mm", printTime: "5.5 giờ", colorOptions: ["Đen - Cam CQ", "Đen nhám", "Trắng sứ"], imageUrl: PRODUCT_IMAGES.headset, inStock: true, featured: true },
+            { id: "prod-2", name: "Robot Mecha CQ-01 Khớp Xoay Đa Chiều", categorySlug: "robot", price: 145000, description: "Mẫu Robot Dummy/Mecha lắp ráp hoàn chỉnh với hơn 14 khớp xoay linh hoạt. Khung xương in bằng PETG dẻo dai chống gãy khớp, giáp ngoài PLA Matte sắc nét.", material: "PETG + PLA Matte", dimensions: "85 x 55 x 150 mm", printTime: "4 giờ", colorOptions: ["Đen - Cam", "Trắng - Đen", "Xám Titan"], imageUrl: PRODUCT_IMAGES.mecha, inStock: true, featured: true },
+            { id: "prod-3", name: "Mô hình Rồng Khớp Xoay Crystal", categorySlug: "mo-hinh", price: 190000, description: "Mô hình rồng in nguyên khối Print-in-Place dài 45cm không cần lắp ghép, thân uốn lượn mượt mà. Phù hợp trưng bày bàn học, PC gaming.", material: "PLA Silk / PLA+", dimensions: "450 x 60 x 45 mm", printTime: "7 giờ", colorOptions: ["Cam Ánh Kim", "Đen Đỏ", "Trắng Ngọc"], imageUrl: PRODUCT_IMAGES.dragon, inStock: true, featured: true },
+            { id: "prod-4", name: "Đèn Ngủ Mặt Trăng Địa Hình 3D (Kèm Đế)", categorySlug: "do-trang-tri", price: 220000, description: "Quả cầu mặt trăng tái hiện địa hình hố thiên thạch chân thực ở độ mịn 0.12mm trên Bambu Lab A1. Kèm đế trưng bày và LED ánh sáng ấm.", material: "PLA Trắng Sứ", dimensions: "Đường kính 150 mm", printTime: "9 giờ", colorOptions: ["Trắng ấm"], imageUrl: PRODUCT_IMAGES.moon, inStock: true, featured: true },
+            { id: "prod-5", name: "Robot Mini Desk Buddy Kèm Khay Bút", categorySlug: "robot", price: 125000, description: "Chú robot nhỏ gọn ngồi giữ bút, USB và thẻ nhớ trên bàn làm việc. Bề mặt mịn màng, có thể tùy chỉnh biểu cảm mắt khi đặt in.", material: "PLA Matte", dimensions: "105 x 95 x 120 mm", printTime: "3.5 giờ", colorOptions: ["Trắng - Cam", "Đen - Cam"], imageUrl: PRODUCT_IMAGES.buddy, inStock: true, featured: false },
+            { id: "prod-6", name: "Mô hình Phi Hành Gia Cyber Đế Trưng Bày", categorySlug: "mo-hinh", price: 155000, description: "Tượng phi hành gia phong cách sci-fi kết hợp mũ kính sắc nét ở lớp in 0.16mm. Phù hợp trang trí góc máy tính hoặc kệ sách.", material: "PLA+", dimensions: "90 x 90 x 165 mm", printTime: "4.5 giờ", colorOptions: ["Trắng - Đen - Cam", "Xám Bạc"], imageUrl: PRODUCT_IMAGES.astro, inStock: true, featured: false },
+            { id: "prod-7", name: "Chậu Cây Đa Giác Geometric Khay Hứng Nước", categorySlug: "do-trang-tri", price: 85000, description: "Chậu sen đá/xương rồng họa tiết đa giác hiện đại kèm đĩa hứng nước đồng bộ. Lỗ thoát nước thông thoáng, nhựa PETG bền bỉ.", material: "PETG chống thấm", dimensions: "110 x 110 x 95 mm", printTime: "3 giờ", colorOptions: ["Trắng Sứ", "Đen Nhám", "Cam Đất"], imageUrl: PRODUCT_IMAGES.pot, inStock: true, featured: false },
+            { id: "prod-8", name: "Giá Đỡ Điện Thoại & Tablet Gập Gọn", categorySlug: "vat-dung-tien-ich", price: 75000, description: "Giá đỡ điều chỉnh nhiều góc nghiêng, in nguyên khối với khe luồn dây sạc tiện lợi. Chịu được cả điện thoại cỡ lớn và tablet mini.", material: "PETG chịu lực", dimensions: "80 x 110 x 25 mm", printTime: "2.5 giờ", colorOptions: ["Đen - Cam", "Đen tuyền", "Trắng"], imageUrl: PRODUCT_IMAGES.stand, inStock: true, featured: false },
+          ],
+          users: [
+            { id: "u-admin", email: "admin@3dcq.vn", pass: "Admin@123", fullName: "Quản trị viên Shop in 3D CQ", phone: "0901234567", address: "TP. Hồ Chí Minh", role: "admin" },
+            { id: "u-cust", email: "khach@3dcq.vn", pass: "Khach@123", fullName: "Nguyễn Văn Khách", phone: "0987654321", address: "Quận 1, TP. Hồ Chí Minh", role: "customer" },
+          ],
+          orders: [],
+          currentUserId: null,
+          cart: [],
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        const seed = getInitialSeed();
+        saveState(seed);
+        return seed;
+      }
+
+      function saveState(st) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } catch (e) {}
+      }
+
+      let db = loadState();
+      let ui = {
+        drawerOpen: false,
+        drawerCatOpen: false,
+        materialTab: "pla",
+        catalogQuery: "",
+        catalogCategory: "all",
+        catalogMaxPrice: 500000,
+        catalogSort: "newest",
+        detailQty: 1,
+        detailColor: "",
+        estimatorGrams: 65,
+        estimatorRate: 1200,
+        authTab: "login",
+        demoOtp: "",
+        demoOtpEmail: "",
+        adminTab: "products",
+        editingProductId: "",
+        showProductForm: false,
+        pendingProductImg: "",
+      };
+
+      window.resetDemoData = function () {
+        db = getInitialSeed();
+        saveState(db);
+        showToast("Đã khôi phục dữ liệu mẫu ban đầu!", "info");
+        navigate("#home");
+      };
+
+      /* ===========================================================
+         4. HELPERS (TIỀN TỆ, FUZZY SEARCH, TOAST, MODAL)
+         =========================================================== */
+      function formatVnd(n) {
+        return new Intl.NumberFormat("vi-VN").format(n || 0) + "đ";
+      }
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function normalizeVi(s) {
+        return String(s || "")
+          .toLowerCase()
+          .replace(/đ/g, "d")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9\s]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+
+      function slugifyVi(s) {
+        return normalizeVi(s).replace(/\s+/g, "-");
+      }
+
+      function levenshtein(a, b) {
+        const dp = Array.from({ length: b.length + 1 }, (_, i) => i);
+        for (let i = 1; i <= a.length; i++) {
+          let prev = i - 1;
+          dp[0] = i;
+          for (let j = 1; j <= b.length; j++) {
+            const tmp = dp[j];
+            dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j - 1], dp[j]);
+            prev = tmp;
+          }
+        }
+        return dp[b.length];
+      }
+
+      function fuzzyScore(query, text) {
+        const q = normalizeVi(query);
+        if (!q) return 1;
+        const target = normalizeVi(text);
+        if (!target) return 0;
+        if (target.includes(q)) return 120;
+        const qTokens = q.split(" ").filter(Boolean);
+        const tWords = target.split(" ").filter(Boolean);
+        let score = 0;
+        for (const qt of qTokens) {
+          let best = 0;
+          for (const tw of tWords) {
+            if (tw === qt) { best = 40; break; }
+            if (tw.includes(qt)) { best = Math.max(best, 28); continue; }
+            if (qt.length >= 3 && tw.length >= 3) {
+              const maxD = qt.length <= 6 ? 1 : 2;
+              if (Math.abs(tw.length - qt.length) <= maxD) {
+                const d = levenshtein(qt, tw);
+                if (d <= maxD) best = Math.max(best, 22 - d * 5);
+              }
+            }
+          }
+          if (best === 0) return 0;
+          score += best;
+        }
+        return score;
+      }
+
+      function showToast(msg, kind) {
+        const root = document.getElementById("toast-root");
+        const el = document.createElement("div");
+        const bg = kind === "error" ? "bg-red-50 text-red-900" : kind === "info" ? "bg-white text-[#111111]" : "bg-[#FFF7ED] text-[#111111]";
+        el.className = "animate-sakuga-pop flex items-start gap-2.5 rounded-xl border-2 border-[#111111] px-4 py-3 shadow-[4px_4px_0px_#111111] " + bg;
+        el.innerHTML = '<span class="mt-0.5 font-black text-[#FF5500]">★</span><p class="flex-1 text-sm font-bold leading-snug">' + escapeHtml(msg) + "</p>";
+        root.appendChild(el);
+        setTimeout(() => { el.remove(); }, 3400);
+      }
+
+      function getCurrentUser() {
+        if (!db.currentUserId) return null;
+        return db.users.find((u) => u.id === db.currentUserId) || null;
+      }
+
+      function getRoute() {
+        const h = (location.hash || "#home").replace(/^#/, "");
+        return h || "home";
+      }
+
+      window.navigate = function (hash) {
+        ui.drawerOpen = false;
+        if (hash.startsWith("san-pham?cat=")) {
+          ui.catalogCategory = hash.split("cat=")[1] || "all";
+          location.hash = "#san-pham";
+        } else {
+          location.hash = hash.startsWith("#") ? hash : "#" + hash;
+        }
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        render();
+      };
+
+      window.addToCart = function (productId, qty, customColor) {
+        const p = db.products.find((x) => x.id === productId);
+        if (!p || !p.inStock) return;
+        const count = Math.max(1, Number(qty || 1));
+        const idx = db.cart.findIndex((i) => i.productId === productId);
+        if (idx !== -1) {
+          db.cart[idx].quantity = Math.min(99, db.cart[idx].quantity + count);
+        } else {
+          db.cart.push({
+            productId: p.id,
+            name: p.name,
+            price: p.price,
+            imageUrl: p.imageUrl,
+            material: customColor ? p.material + " (" + customColor + ")" : p.material,
+            quantity: count,
+          });
+        }
+        saveState(db);
+        showToast('Đã thêm "' + p.name + '" vào giỏ hàng!');
+        renderHeader();
+      };
+
+      /* ===========================================================
+         5. RENDER HEADER, DRAWER 3 GẠCH & FOOTER
+         =========================================================== */
+      function renderHeader() {
+        const route = getRoute();
+        const banner = document.getElementById("demo-banner");
+        const header = document.getElementById("app-header");
+        const user = getCurrentUser();
+        const totalQty = db.cart.reduce((s, i) => s + i.quantity, 0);
+
+        if (route === "admin") {
+          header.innerHTML = "";
+          header.className = "hidden";
+          banner.className = "hidden";
+          return;
+        }
+        banner.className = "border-b-2 border-[#111111] bg-[#FF5500] px-4 py-1.5 text-center text-xs font-extrabold text-white";
+        header.className = "sticky top-0 z-40 border-b-2 border-[#111111] bg-white/95 backdrop-blur";
+
+        header.innerHTML = `
+          <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+            <div class="flex items-center gap-3">
+              <button type="button" data-sakuga="slash" onclick="toggleDrawer(true)" aria-label="Mở menu 3 gạch"
+                class="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#FAF9F6] text-[#111111] shadow-[3px_3px_0px_#111111] hover:bg-[#FF5500] hover:text-white cursor-pointer">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+              </button>
+              <a href="#home" onclick="navigate('#home'); return false;" class="flex items-center gap-2.5 group">
+                <span class="flex h-9 w-9 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#FF5500] text-sm font-black text-white shadow-[2px_2px_0px_#111111]">CQ</span>
+                <div class="leading-tight">
+                  <span class="block text-base font-black tracking-tight text-[#111111] sm:text-lg">SHOP IN 3D <span class="text-[#FF5500]">CQ</span></span>
+                  <span class="hidden text-[10px] font-bold uppercase tracking-widest text-zinc-500 sm:block">Bambu Lab A1 Studio</span>
+                </div>
+              </a>
+            </div>
+
+            <nav class="hidden items-center gap-1 lg:flex">
+              <a href="#home" onclick="navigate('#home'); return false;" class="rounded-lg px-3 py-1.5 text-sm font-bold ${route === "home" ? "bg-[#111111] text-white" : "hover:bg-zinc-100"}">Trang chủ</a>
+              <a href="#may-va-nhua" onclick="navigate('#may-va-nhua'); return false;" class="rounded-lg px-3 py-1.5 text-sm font-bold ${route === "may-va-nhua" ? "bg-[#111111] text-white" : "hover:bg-zinc-100"}">Máy & Nhựa</a>
+              <a href="#san-pham" onclick="navigate('#san-pham'); return false;" class="rounded-lg px-3 py-1.5 text-sm font-bold ${route.startsWith("san-pham") ? "bg-[#111111] text-white" : "hover:bg-zinc-100"}">Sản phẩm</a>
+              <a href="#tu-in" onclick="navigate('#tu-in'); return false;" class="rounded-lg px-3 py-1.5 text-sm font-bold ${route === "tu-in" ? "bg-[#FF5500] text-white" : "text-[#FF5500] hover:bg-orange-50"}">Tự in 3D</a>
+            </nav>
+
+            <div class="flex items-center gap-2">
+              <a href="#admin" onclick="navigate('#admin'); return false;" class="hidden sm:inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#0F1115] px-3 py-1.5 text-xs font-extrabold text-[#FF5500] shadow-[2px_2px_0px_#FF5500]">
+                Admin Demo
+              </a>
+              <a href="#gio-hang" onclick="navigate('#gio-hang'); return false;" class="flex h-10 items-center gap-1.5 rounded-lg border-2 border-[#111111] bg-white px-3 text-sm font-extrabold shadow-[3px_3px_0px_#111111] hover:bg-[#FAF9F6]">
+                <span>🛒</span>
+                <span class="hidden sm:inline">Giỏ hàng</span>
+                <span class="flex h-5 min-w-5 items-center justify-center rounded-full border border-[#111111] bg-[#FF5500] px-1 text-[11px] font-black text-white">${totalQty}</span>
+              </a>
+              ${
+                user
+                  ? `<a href="#tai-khoan" onclick="navigate('#tai-khoan'); return false;" class="flex h-10 items-center gap-1.5 rounded-lg border-2 border-[#111111] bg-[#111111] px-3 text-xs font-extrabold text-white shadow-[3px_3px_0px_#FF5500]"><span class="max-w-[90px] truncate">${escapeHtml(user.fullName)}</span></a>`
+                  : `<a href="#dang-nhap" onclick="navigate('#dang-nhap'); return false;" class="flex h-10 items-center rounded-lg border-2 border-[#111111] bg-[#FF5500] px-3.5 text-xs font-extrabold text-white shadow-[3px_3px_0px_#111111] hover:bg-[#E64800]">Đăng nhập</a>`
+              }
+            </div>
+          </div>
+        `;
+      }
+
+      window.toggleDrawer = function (open) {
+        ui.drawerOpen = open;
+        renderDrawer();
+      };
+      window.toggleDrawerCategories = function (e) {
+        e.stopPropagation();
+        window.triggerSakuga(e.clientX, e.clientY, "spark");
+        ui.drawerCatOpen = !ui.drawerCatOpen;
+        renderDrawer();
+      };
+
+      function renderDrawer() {
+        const root = document.getElementById("drawer-root");
+        if (!ui.drawerOpen) { root.innerHTML = ""; return; }
+        const route = getRoute();
+        const totalQty = db.cart.reduce((s, i) => s + i.quantity, 0);
+        const user = getCurrentUser();
+
+        root.innerHTML = `
+          <div class="fixed inset-0 z-50 flex">
+            <div class="fixed inset-0 bg-black/55" onclick="toggleDrawer(false)"></div>
+            <aside class="relative z-10 flex h-full w-80 max-w-[88vw] flex-col border-r-4 border-[#111111] bg-[#FAF9F6] shadow-2xl animate-sakuga-pop">
+              <div class="flex items-center justify-between border-b-2 border-[#111111] bg-[#0F1115] px-5 py-4 text-white">
+                <div>
+                  <p class="text-base font-black">SHOP IN 3D <span class="text-[#FF5500]">CQ</span></p>
+                  <p class="text-[11px] text-zinc-400">Menu điều hướng trang</p>
+                </div>
+                <button type="button" onclick="toggleDrawer(false)" class="h-9 w-9 rounded-lg border-2 border-zinc-700 bg-[#181B22] font-black text-white hover:border-[#FF5500] cursor-pointer">✕</button>
+              </div>
+              <div class="flex-1 overflow-y-auto p-4 space-y-2.5">
+                <a href="#home" onclick="navigate('#home'); return false;" class="flex items-center gap-3 rounded-xl border-2 border-[#111111] px-4 py-3 text-sm font-extrabold shadow-[3px_3px_0px_#111111] ${route === "home" ? "bg-[#FF5500] text-white" : "bg-white hover:bg-orange-50"}">
+                  🏠 Trang chủ & Giới thiệu Shop
+                </a>
+                <a href="#may-va-nhua" onclick="navigate('#may-va-nhua'); return false;" class="flex items-center gap-3 rounded-xl border-2 border-[#111111] px-4 py-3 text-sm font-extrabold shadow-[3px_3px_0px_#111111] ${route === "may-va-nhua" ? "bg-[#FF5500] text-white" : "bg-white hover:bg-orange-50"}">
+                  🖨️ Máy Bambu Lab A1 & Loại nhựa
+                </a>
+
+                <!-- Mục Sản phẩm Split-item: Bấm giữa -> trang sản phẩm, bấm mũi tên -> xổ phân loại -->
+                <div class="overflow-hidden rounded-xl border-2 border-[#111111] bg-white shadow-[3px_3px_0px_#111111]">
+                  <div class="flex items-stretch">
+                    <a href="#san-pham" onclick="ui.catalogCategory='all'; navigate('#san-pham'); return false;" class="flex flex-1 items-center gap-2.5 px-4 py-3 text-sm font-extrabold ${route.startsWith("san-pham") ? "bg-[#FF5500] text-white" : "hover:bg-orange-50"}">
+                      📦 Sản phẩm có sẵn
+                    </a>
+                    <button type="button" onclick="toggleDrawerCategories(event)" aria-label="Xổ phân loại sản phẩm"
+                      class="flex w-12 items-center justify-center border-l-2 border-[#111111] bg-[#FAF9F6] font-black hover:bg-[#FF5500] hover:text-white cursor-pointer">
+                      <span class="transition-transform duration-200 ${ui.drawerCatOpen ? "rotate-180" : ""}">▾</span>
+                    </button>
+                  </div>
+                  ${
+                    ui.drawerCatOpen
+                      ? `<div class="border-t-2 border-[#111111] bg-[#FAF9F6] p-2 space-y-1">
+                          <a href="#san-pham" onclick="ui.catalogCategory='all'; navigate('#san-pham'); return false;" class="block rounded-lg px-3 py-2 text-xs font-extrabold hover:bg-[#FF5500] hover:text-white">• Tất cả sản phẩm</a>
+                          ${db.categories.map((c) => `<a href="#san-pham?cat=${c.slug}" onclick="navigate('san-pham?cat=${c.slug}'); return false;" class="block rounded-lg px-3 py-2 text-xs font-bold text-zinc-700 hover:bg-[#FF5500] hover:text-white">• ${escapeHtml(c.name)}</a>`).join("")}
+                        </div>`
+                      : ""
+                  }
+                </div>
+
+                <a href="#tu-in" onclick="navigate('#tu-in'); return false;" class="flex items-center gap-3 rounded-xl border-2 border-[#111111] px-4 py-3 text-sm font-extrabold shadow-[3px_3px_0px_#111111] ${route === "tu-in" ? "bg-[#FF5500] text-white" : "bg-white hover:bg-orange-50"}">
+                  📐 Tự in 3D theo yêu cầu (Bảng giá & QR)
+                </a>
+                <a href="#gio-hang" onclick="navigate('#gio-hang'); return false;" class="flex items-center justify-between rounded-xl border-2 border-[#111111] px-4 py-3 text-sm font-extrabold shadow-[3px_3px_0px_#111111] ${route === "gio-hang" ? "bg-[#FF5500] text-white" : "bg-white hover:bg-orange-50"}">
+                  <span>🛒 Giỏ hàng</span>
+                  <span class="rounded-full border border-[#111111] bg-[#FF5500] px-2 py-0.5 text-xs font-black text-white">${totalQty}</span>
+                </a>
+                <div class="my-2 border-t-2 border-dashed border-zinc-300 pt-2 space-y-2">
+                  <a href="#admin" onclick="navigate('#admin'); return false;" class="flex items-center gap-2 rounded-xl border-2 border-[#111111] bg-[#0F1115] px-4 py-3 text-sm font-extrabold text-[#FF5500] shadow-[3px_3px_0px_#FF5500]">
+                    🛡️ Khu vực Admin Demo
+                  </a>
+                  ${
+                    user
+                      ? `<a href="#tai-khoan" onclick="navigate('#tai-khoan'); return false;" class="flex items-center gap-2 rounded-xl border-2 border-[#111111] bg-white px-4 py-3 text-sm font-extrabold">👤 ${escapeHtml(user.fullName)}</a>`
+                      : `<a href="#dang-nhap" onclick="navigate('#dang-nhap'); return false;" class="flex items-center gap-2 rounded-xl border-2 border-[#111111] bg-[#FF5500] px-4 py-3 text-sm font-extrabold text-white">🔑 Đăng nhập / Đăng ký</a>`
+                  }
+                </div>
+              </div>
+            </aside>
+          </div>
+        `;
+      }
+
+      function renderFooter() {
+        const route = getRoute();
+        const footer = document.getElementById("app-footer");
+        if (route === "admin") { footer.innerHTML = ""; return; }
+        const s = db.settings;
+        footer.innerHTML = `
+          <div class="border-t-4 border-[#111111] bg-[#0F1115] text-white">
+            <div class="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-3">
+              <div>
+                <div class="flex items-center gap-2.5">
+                  <span class="flex h-9 w-9 items-center justify-center rounded-lg border-2 border-white bg-[#FF5500] text-sm font-black text-white">CQ</span>
+                  <span class="text-xl font-black">${escapeHtml(s.shopName)}</span>
+                </div>
+                <p class="mt-3 text-sm text-zinc-400">${escapeHtml(s.tagline)}.</p>
+                <p class="mt-3 text-xs font-bold text-[#FF5500]">📍 ${escapeHtml(s.address)}</p>
+              </div>
+              <div>
+                <h3 class="text-sm font-black uppercase text-[#FF5500]">Điều hướng</h3>
+                <ul class="mt-3 space-y-2 text-sm text-zinc-300">
+                  <li><a href="#home" onclick="navigate('#home'); return false;" class="hover:text-[#FF5500]">Trang chủ & Giới thiệu</a></li>
+                  <li><a href="#may-va-nhua" onclick="navigate('#may-va-nhua'); return false;" class="hover:text-[#FF5500]">Máy Bambu Lab A1 & Loại nhựa</a></li>
+                  <li><a href="#san-pham" onclick="navigate('#san-pham'); return false;" class="hover:text-[#FF5500]">Sản phẩm in sẵn</a></li>
+                  <li><a href="#tu-in" onclick="navigate('#tu-in'); return false;" class="hover:text-[#FF5500]">Tự in theo yêu cầu</a></li>
+                  <li><a href="#admin" onclick="navigate('#admin'); return false;" class="hover:text-[#FF5500]">Quản trị viên (Admin)</a></li>
+                </ul>
+              </div>
+              <div>
+                <h3 class="text-sm font-black uppercase text-[#FF5500]">Liên hệ Shop</h3>
+                <ul class="mt-3 space-y-2 text-sm text-zinc-300">
+                  <li>📞 SĐT: <strong class="text-white">${escapeHtml(s.phone)}</strong></li>
+                  <li>💬 Zalo: <a href="${escapeHtml(s.zaloUrl)}" target="_blank" class="font-bold text-white underline decoration-[#FF5500]">${escapeHtml(s.zaloPhone)}</a></li>
+                  <li>✉️ Email: <strong class="text-white">${escapeHtml(s.email)}</strong></li>
+                  <li>📘 Fanpage: <a href="${escapeHtml(s.fanpageUrl)}" target="_blank" class="font-bold text-white underline decoration-[#FF5500]">${escapeHtml(s.fanpageName)}</a></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ===========================================================
+         6. CÁC TRANG GIAO DIỆN (VIEWS)
+         =========================================================== */
+      function productCardHtml(p) {
+        const cat = db.categories.find((c) => c.slug === p.categorySlug);
+        return `
+          <article class="group flex flex-col overflow-hidden rounded-2xl border-2 border-[#111111] bg-white shadow-[4px_4px_0px_#111111] transition-transform hover:-translate-y-1">
+            <a href="#san-pham/${p.id}" onclick="navigate('#san-pham/${p.id}'); return false;" class="relative block aspect-[5/4] overflow-hidden border-b-2 border-[#111111] bg-[#FAF9F6]">
+              <img src="${p.imageUrl}" alt="${escapeHtml(p.name)}" class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+              <div class="absolute left-3 top-3 flex gap-1.5">
+                ${cat ? `<span class="rounded-md border border-[#111111] bg-white/95 px-2 py-0.5 text-[11px] font-extrabold">${escapeHtml(cat.name)}</span>` : ""}
+                ${p.featured ? `<span class="rounded-md border border-[#111111] bg-[#FF5500] px-2 py-0.5 text-[11px] font-black text-white">HOT</span>` : ""}
+              </div>
+            </a>
+            <div class="flex flex-1 flex-col p-4">
+              <a href="#san-pham/${p.id}" onclick="navigate('#san-pham/${p.id}'); return false;">
+                <h3 class="line-clamp-2 text-base font-black group-hover:text-[#FF5500]">${escapeHtml(p.name)}</h3>
+              </a>
+              <p class="mt-1 line-clamp-2 text-xs text-zinc-600">${escapeHtml(p.description)}</p>
+              <div class="mt-3 flex justify-between text-[11px] font-bold text-zinc-500">
+                <span>Nhựa: ${escapeHtml(p.material)}</span>
+                <span>${escapeHtml(p.dimensions)}</span>
+              </div>
+              <div class="mt-auto pt-4">
+                <div class="mb-3 flex items-baseline justify-between">
+                  <span class="text-xl font-black text-[#FF5500]">${formatVnd(p.price)}</span>
+                  <a href="#san-pham/${p.id}" onclick="navigate('#san-pham/${p.id}'); return false;" class="text-xs font-extrabold hover:text-[#FF5500]">Chi tiết →</a>
+                </div>
+                <button type="button" data-sakuga="impact" data-sakuga-label="THÊM!" onclick="addToCart('${p.id}', 1)" ${!p.inStock ? "disabled" : ""}
+                  class="w-full rounded-lg border-2 border-[#111111] bg-[#FF5500] py-2 text-xs font-extrabold text-white shadow-[3px_3px_0px_#111111] hover:bg-[#E64800] cursor-pointer disabled:opacity-50">
+                  ${p.inStock ? "🛒 Thêm vào giỏ" : "Tạm hết hàng"}
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
+      function viewHome() {
+        const s = db.settings;
+        const featured = db.products.filter((p) => p.featured).slice(0, 4);
+        return `
+          <!-- HERO NỀN ĐEN TƯƠNG PHẢN -->
+          <section class="bg-studio-dark relative overflow-hidden border-b-4 border-[#111111] text-white">
+            <div class="bg-halftone-orange pointer-events-none absolute inset-0 opacity-35"></div>
+            <div class="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20">
+              <div class="lg:col-span-7">
+                <div class="inline-flex items-center gap-2 rounded-full border-2 border-[#FF5500] bg-[#181B22] px-3.5 py-1 text-xs font-black uppercase text-[#FF5500]">
+                  ⚡ Bambu Lab A1 • 500mm/s • In theo yêu cầu
+                </div>
+                <h1 class="mt-5 text-4xl font-black leading-[1.1] sm:text-5xl lg:text-6xl">
+                  ${escapeHtml(s.shopName.toUpperCase())}
+                  <span class="mt-2 block text-[#FF5500]">IN Ý TƯỞNG THÀNH ĐỒ THẬT.</span>
+                </h1>
+                <p class="mt-5 max-w-2xl text-base leading-relaxed text-zinc-300 sm:text-lg">
+                  Chuyên mô hình, robot khớp xoay, đồ trang trí và phụ kiện tiện ích in trực tiếp trên máy <strong class="text-white">Bambu Lab A1</strong>. Nhận tự in theo yêu cầu chỉ từ <strong class="text-[#FF5500]">1.000đ – 2.000đ/gram</strong>.
+                </p>
+                <div class="mt-8 flex flex-wrap gap-4">
+                  <button type="button" data-sakuga="impact" data-sakuga-label="VÚT!" onclick="navigate('#san-pham')" class="rounded-lg border-2 border-[#111111] bg-[#FF5500] px-6 py-3.5 text-base font-extrabold text-white shadow-[4px_4px_0px_#111111] hover:bg-[#E64800] cursor-pointer">
+                    Xem sản phẩm có sẵn →
+                  </button>
+                  <button type="button" data-sakuga="slash" onclick="navigate('#tu-in')" class="rounded-lg border-2 border-[#FF5500] bg-[#0F1115] px-6 py-3.5 text-base font-extrabold text-white shadow-[4px_4px_0px_#FF5500] hover:bg-[#181B22] cursor-pointer">
+                    📐 Tự in theo yêu cầu
+                  </button>
+                </div>
+              </div>
+              <div class="lg:col-span-5">
+                <div class="manga-box-dark rounded-2xl p-6">
+                  <div class="flex items-center justify-between border-b border-zinc-700 pb-3">
+                    <span class="text-xs font-black uppercase text-[#FF5500]">STUDIO HARDWARE // 01</span>
+                    <span class="rounded bg-[#FF5500] px-2 py-0.5 text-[10px] font-black text-white">CORE PRINTER</span>
+                  </div>
+                  <div class="my-5 flex flex-col items-center rounded-xl border border-zinc-700 bg-[#0F1115] p-6">
+                    <svg viewBox="0 0 280 200" class="animate-sakuga-float h-40 w-full max-w-[240px]" fill="none">
+                      <rect x="35" y="155" width="210" height="24" rx="4" fill="#27272A" stroke="#FF5500" stroke-width="3"/>
+                      <rect x="55" y="30" width="16" height="125" fill="#E4E4E7"/><rect x="209" y="30" width="16" height="125" fill="#E4E4E7"/>
+                      <rect x="45" y="22" width="190" height="16" rx="4" fill="#FFFFFF"/><rect x="60" y="72" width="160" height="12" fill="#A1A1AA"/>
+                      <rect x="118" y="62" width="44" height="40" rx="6" fill="#FF5500" stroke="#FFFFFF" stroke-width="2.5"/>
+                      <polygon points="140,102 133,115 147,115" fill="#FFFFFF"/><rect x="85" y="142" width="110" height="10" rx="2" fill="#FF5500"/>
+                      <polygon points="125,142 155,142 146,120 134,120" fill="#FFFFFF"/>
+                    </svg>
+                    <p class="mt-3 text-base font-black text-white">${escapeHtml(s.printerModel)}</p>
+                    <p class="mt-1 text-center text-xs text-zinc-400">Khổ 256×256×256mm • Cân bàn tự động • Hỗ trợ đa màu</p>
+                  </div>
+                  <button type="button" onclick="navigate('#may-va-nhua')" class="w-full rounded-xl border border-zinc-700 bg-[#0F1115] px-4 py-3 text-left text-xs font-extrabold text-white hover:border-[#FF5500] hover:text-[#FF5500] cursor-pointer">
+                    Xem chi tiết thông số máy & 4 loại nhựa →
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- DANH MỤC -->
+          <section class="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+            <h2 class="text-2xl font-black sm:text-3xl">Danh mục sản phẩm 3D CQ</h2>
+            <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              ${db.categories.map((c) => `
+                <a href="#san-pham?cat=${c.slug}" onclick="navigate('san-pham?cat=${c.slug}'); return false;" class="manga-box-sm rounded-xl p-5 hover:-translate-y-1 hover:bg-[#FFF7ED] transition-transform">
+                  <div class="flex items-center justify-between font-black text-lg"><span>${escapeHtml(c.name)}</span><span class="text-[#FF5500]">→</span></div>
+                  <p class="mt-2 text-xs text-zinc-600">${escapeHtml(c.description)}</p>
+                </a>
+              `).join("")}
+            </div>
+          </section>
+
+          <!-- SẢN PHẨM NỔI BẬT -->
+          <section class="border-y-2 border-[#111111] bg-white py-12">
+            <div class="mx-auto max-w-7xl px-4 sm:px-6">
+              <div class="flex items-end justify-between gap-4">
+                <h2 class="text-2xl font-black sm:text-3xl">Sản phẩm in sẵn nổi bật</h2>
+                <button type="button" onclick="navigate('#san-pham')" class="text-sm font-extrabold text-[#FF5500] hover:underline cursor-pointer">Xem tất cả →</button>
+              </div>
+              <div class="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                ${featured.map(productCardHtml).join("")}
+              </div>
+            </div>
+          </section>
+
+          <!-- LIÊN HỆ TRỰC TIẾP -->
+          <section class="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+            <div class="manga-box rounded-2xl p-6 sm:p-8">
+              <h2 class="text-xl font-black sm:text-2xl">Liên hệ ${escapeHtml(s.shopName)}</h2>
+              <div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <a href="${escapeHtml(s.zaloUrl)}" target="_blank" class="rounded-xl border-2 border-[#111111] bg-[#FAF9F6] p-4 hover:bg-[#FFF7ED]"><p class="text-xs font-extrabold text-zinc-500">ZALO GỬI FILE</p><p class="mt-1 font-black">${escapeHtml(s.zaloPhone)}</p></a>
+                <a href="tel:${escapeHtml(s.phone)}" class="rounded-xl border-2 border-[#111111] bg-[#FAF9F6] p-4 hover:bg-[#FFF7ED]"><p class="text-xs font-extrabold text-zinc-500">HOTLINE / SĐT</p><p class="mt-1 font-black">${escapeHtml(s.phone)}</p></a>
+                <a href="mailto:${escapeHtml(s.email)}" class="rounded-xl border-2 border-[#111111] bg-[#FAF9F6] p-4 hover:bg-[#FFF7ED]"><p class="text-xs font-extrabold text-zinc-500">EMAIL</p><p class="mt-1 font-black">${escapeHtml(s.email)}</p></a>
+                <a href="${escapeHtml(s.fanpageUrl)}" target="_blank" class="rounded-xl border-2 border-[#111111] bg-[#FAF9F6] p-4 hover:bg-[#FFF7ED]"><p class="text-xs font-extrabold text-zinc-500">FANPAGE</p><p class="mt-1 font-black">${escapeHtml(s.fanpageName)}</p></a>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      function viewPrinterAndMaterials() {
+        const tabs = [
+          { id: "pla", label: "PLA / PLA+", desc: "Vật liệu quốc dân cho mô hình, figure và đồ trang trí. Bề mặt mịn đẹp, nhiều màu sắc, chịu nhiệt ~60°C. Giá tự in tham khảo: 1.000 – 1.500đ/g." },
+          { id: "petg", label: "PETG", desc: "Chịu lực va đập và kháng nước tốt (~80°C). Chuyên dùng cho giá đỡ tai nghe, khớp robot, chậu cây và chi tiết cơ khí nhẹ. Giá tự in: 1.200 – 1.700đ/g." },
+          { id: "tpu", label: "TPU (Dẻo)", desc: "Nhựa dẻo đàn hồi 95A chống sốc, làm chân đế, lốp xe mô hình hoặc ốp bảo vệ. Giá tự in: 1.800 – 2.200đ/g." },
+          { id: "silk", label: "PLA Matte / Silk", desc: "Bề mặt nhám lì hoặc ánh kim lụa che vân lớp cực tốt, làm quà tặng trưng bày rất bắt mắt. Giá tự in: 1.400 – 1.900đ/g." },
+        ];
+        const current = tabs.find((t) => t.id === ui.materialTab) || tabs[0];
+        return `
+          <section class="bg-studio-dark border-b-4 border-[#111111] py-14 text-white">
+            <div class="mx-auto max-w-7xl px-4 sm:px-6">
+              <span class="inline-block rounded-full border-2 border-[#FF5500] bg-[#181B22] px-3 py-1 text-xs font-black uppercase text-[#FF5500]">Thiết bị chủ lực</span>
+              <h1 class="mt-4 text-3xl font-black sm:text-5xl">BAMBU LAB <span class="text-[#FF5500]">A1</span></h1>
+              <p class="mt-4 max-w-3xl text-zinc-300">Khổ in <strong>256 × 256 × 256 mm</strong>, tốc độ <strong>500 mm/s</strong>, cân bàn tự động và hỗ trợ AMS Lite đa màu giúp chi tiết khớp xoay mượt mà.</p>
+            </div>
+          </section>
+          <section class="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+            <h2 class="mb-6 text-2xl font-black sm:text-3xl">Các loại nhựa Shop in 3D CQ sử dụng</h2>
+            <div class="manga-box rounded-2xl p-6 sm:p-8">
+              <div class="flex flex-wrap gap-2 border-b-2 border-[#111111] pb-3">
+                ${tabs.map((t) => `<button type="button" data-sakuga="slash" onclick="ui.materialTab='${t.id}'; render();" class="rounded-lg border-2 border-[#111111] px-4 py-2 text-sm font-extrabold cursor-pointer ${ui.materialTab === t.id ? "bg-[#FF5500] text-white shadow-[3px_3px_0px_#111111]" : "bg-white hover:bg-[#FAF9F6]"}">${t.label}</button>`).join("")}
+              </div>
+              <div class="mt-5 animate-sakuga-pop rounded-xl border-2 border-[#111111] bg-[#FAF9F6] p-6">
+                <h3 class="text-xl font-black">${current.label}</h3>
+                <p class="mt-2 text-sm leading-relaxed text-zinc-700">${current.desc}</p>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      function getFilteredProducts() {
+        let list = db.products.slice();
+        if (ui.catalogCategory && ui.catalogCategory !== "all") {
+          list = list.filter((p) => p.categorySlug === ui.catalogCategory);
+        }
+        if (ui.catalogMaxPrice < 500000) {
+          list = list.filter((p) => p.price <= ui.catalogMaxPrice);
+        }
+        if (ui.catalogQuery.trim()) {
+          list = list
+            .map((p) => ({ p, s: fuzzyScore(ui.catalogQuery, p.name + " " + p.description + " " + p.material) }))
+            .filter((x) => x.s > 0)
+            .sort((a, b) => b.s - a.s)
+            .map((x) => x.p);
+        }
+        if (ui.catalogSort === "price_asc") list.sort((a, b) => a.price - b.price);
+        if (ui.catalogSort === "price_desc") list.sort((a, b) => b.price - a.price);
+        return list;
+      }
+
+      window.updateCatalogListOnly = function () {
+        const grid = document.getElementById("catalog-grid");
+        const countEl = document.getElementById("catalog-count");
+        if (!grid) return;
+        const list = getFilteredProducts();
+        if (countEl) countEl.textContent = String(list.length);
+        grid.innerHTML = list.length
+          ? list.map(productCardHtml).join("")
+          : `<div class="col-span-full manga-box rounded-2xl p-10 text-center"><p class="font-black">Không tìm thấy sản phẩm phù hợp!</p></div>`;
+      };
+
+      function viewCatalog() {
+        const list = getFilteredProducts();
+        return `
+          <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+            <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <span class="inline-block rounded border border-[#111111] bg-[#FF5500] px-2.5 py-0.5 text-xs font-black uppercase text-white">Sản phẩm in sẵn</span>
+                <h1 class="mt-2 text-3xl font-black">Cửa hàng 3D CQ</h1>
+                <p class="text-sm text-zinc-600">Hỗ trợ tìm kiếm gần đúng (VD: "gia do tai nge"), lọc danh mục & giá từ thấp đến cao.</p>
+              </div>
+              <div class="text-sm font-extrabold">Hiển thị <span id="catalog-count" class="text-[#FF5500]">${list.length}</span> sản phẩm</div>
+            </div>
+
+            <div class="manga-box mb-8 rounded-2xl p-5">
+              <div class="grid gap-4 lg:grid-cols-12 lg:items-end">
+                <div class="lg:col-span-5">
+                  <label class="mb-1.5 block text-xs font-extrabold uppercase">Tìm kiếm gần đúng theo tên</label>
+                  <input type="text" value="${escapeHtml(ui.catalogQuery)}" oninput="ui.catalogQuery=this.value; updateCatalogListOnly();" placeholder='Ví dụ: "gia do tai nge", "robot", "den"...'
+                    class="w-full rounded-lg border-2 border-[#111111] bg-white px-3.5 py-2.5 text-sm font-medium shadow-[3px_3px_0px_#111111] focus:border-[#FF5500] focus:outline-none" />
+                </div>
+                <div class="lg:col-span-3">
+                  <div class="mb-1.5 flex justify-between text-xs font-extrabold uppercase">
+                    <span>Giá tối đa</span>
+                    <span id="price-badge" class="rounded border border-[#111111] bg-[#FF5500] px-2 text-white">${ui.catalogMaxPrice >= 500000 ? "Tất cả" : "≤ " + formatVnd(ui.catalogMaxPrice)}</span>
+                  </div>
+                  <input type="range" min="50000" max="500000" step="10000" value="${ui.catalogMaxPrice}"
+                    oninput="ui.catalogMaxPrice=Number(this.value); document.getElementById('price-badge').textContent=ui.catalogMaxPrice>=500000?'Tất cả':'≤ '+new Intl.NumberFormat('vi-VN').format(ui.catalogMaxPrice)+'đ'; updateCatalogListOnly();"
+                    class="h-3 w-full cursor-pointer accent-[#FF5500]" />
+                </div>
+                <div class="lg:col-span-3">
+                  <label class="mb-1.5 block text-xs font-extrabold uppercase">Sắp xếp</label>
+                  <select onchange="ui.catalogSort=this.value; updateCatalogListOnly();" class="w-full rounded-lg border-2 border-[#111111] bg-white px-3.5 py-2.5 text-sm font-bold shadow-[3px_3px_0px_#111111]">
+                    <option value="newest" ${ui.catalogSort === "newest" ? "selected" : ""}>Mới nhất / Phù hợp nhất</option>
+                    <option value="price_asc" ${ui.catalogSort === "price_asc" ? "selected" : ""}>Giá: Thấp đến Cao</option>
+                    <option value="price_desc" ${ui.catalogSort === "price_desc" ? "selected" : ""}>Giá: Cao đến Thấp</option>
+                  </select>
+                </div>
+                <div class="lg:col-span-1">
+                  <button type="button" data-sakuga="smoke" onclick="ui.catalogQuery=''; ui.catalogCategory='all'; ui.catalogMaxPrice=500000; ui.catalogSort='newest'; render();" class="w-full rounded-lg border-2 border-[#111111] bg-white py-2.5 text-xs font-black shadow-[3px_3px_0px_#111111] hover:bg-zinc-100 cursor-pointer">Đặt lại</button>
+                </div>
+              </div>
+              <div class="mt-4 flex flex-wrap gap-2 border-t-2 border-dashed border-zinc-200 pt-4">
+                <button type="button" onclick="ui.catalogCategory='all'; render();" class="rounded-lg border-2 border-[#111111] px-3 py-1.5 text-xs font-extrabold cursor-pointer ${ui.catalogCategory === "all" ? "bg-[#FF5500] text-white" : "bg-white"}">Tất cả</button>
+                ${db.categories.map((c) => `<button type="button" onclick="ui.catalogCategory='${c.slug}'; render();" class="rounded-lg border-2 border-[#111111] px-3 py-1.5 text-xs font-extrabold cursor-pointer ${ui.catalogCategory === c.slug ? "bg-[#FF5500] text-white" : "bg-white"}">${escapeHtml(c.name)}</button>`).join("")}
+              </div>
+            </div>
+
+            <div id="catalog-grid" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              ${list.length ? list.map(productCardHtml).join("") : `<div class="col-span-full manga-box rounded-2xl p-10 text-center font-black">Không tìm thấy sản phẩm phù hợp!</div>`}
+            </div>
+          </div>
+        `;
+      }
+
+      function viewProductDetail(id) {
+        const p = db.products.find((x) => x.id === id);
+        if (!p) return `<div class="mx-auto max-w-xl px-4 py-16 text-center"><div class="manga-box rounded-2xl p-8"><p class="font-black">Không tìm thấy sản phẩm!</p><button onclick="navigate('#san-pham')" class="mt-4 rounded-lg border-2 border-[#111111] bg-[#FF5500] px-4 py-2 text-sm font-black text-white">Quay lại</button></div></div>`;
+        const cat = db.categories.find((c) => c.slug === p.categorySlug);
+        const selColor = ui.detailColor && p.colorOptions.includes(ui.detailColor) ? ui.detailColor : (p.colorOptions[0] || "Mặc định");
+        return `
+          <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+            <button type="button" onclick="navigate('#san-pham')" class="mb-6 text-sm font-extrabold hover:text-[#FF5500] cursor-pointer">← Quay lại danh sách sản phẩm</button>
+            <div class="manga-box grid overflow-hidden rounded-2xl lg:grid-cols-12">
+              <div class="border-b-2 border-[#111111] bg-[#FAF9F6] p-6 lg:col-span-6 lg:border-b-0 lg:border-r-2">
+                <img src="${p.imageUrl}" alt="${escapeHtml(p.name)}" class="aspect-[5/4] w-full rounded-xl border-2 border-[#111111] bg-white object-cover" />
+              </div>
+              <div class="flex flex-col p-6 sm:p-8 lg:col-span-6">
+                <div class="flex gap-2">
+                  ${cat ? `<span class="rounded border border-[#111111] bg-[#FAF9F6] px-2.5 py-1 text-xs font-extrabold">${escapeHtml(cat.name)}</span>` : ""}
+                  <span class="rounded border border-[#111111] px-2.5 py-1 text-xs font-extrabold ${p.inStock ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}">${p.inStock ? "Còn hàng sẵn" : "Tạm hết hàng"}</span>
+                </div>
+                <h1 class="mt-3 text-2xl font-black sm:text-3xl">${escapeHtml(p.name)}</h1>
+                <p class="mt-3 text-3xl font-black text-[#FF5500]">${formatVnd(p.price)}</p>
+                <div class="mt-5 rounded-xl border-2 border-[#111111] bg-[#FAF9F6] p-4">
+                  <p class="text-xs font-black uppercase text-zinc-500">Mô tả chi tiết</p>
+                  <p class="mt-2 text-sm leading-relaxed text-zinc-800">${escapeHtml(p.description)}</p>
+                </div>
+                <div class="mt-4 grid grid-cols-3 gap-2 text-xs">
+                  <div class="rounded-lg border border-zinc-300 p-2.5"><span class="text-zinc-500 block">Chất liệu</span><strong>${escapeHtml(p.material)}</strong></div>
+                  <div class="rounded-lg border border-zinc-300 p-2.5"><span class="text-zinc-500 block">Kích thước</span><strong>${escapeHtml(p.dimensions)}</strong></div>
+                  <div class="rounded-lg border border-zinc-300 p-2.5"><span class="text-zinc-500 block">Thời gian in</span><strong>${escapeHtml(p.printTime)}</strong></div>
+                </div>
+                <div class="mt-5 flex flex-wrap gap-2">
+                  ${p.colorOptions.map((c) => `<button type="button" onclick="ui.detailColor='${escapeHtml(c)}'; render();" class="rounded-lg border-2 border-[#111111] px-3 py-1.5 text-xs font-bold cursor-pointer ${selColor === c ? "bg-[#111111] text-white" : "bg-white"}">${escapeHtml(c)}</button>`).join("")}
+                </div>
+                <div class="mt-6 flex flex-wrap items-center gap-3 border-t-2 border-dashed border-zinc-200 pt-5">
+                  <div class="flex items-center rounded-lg border-2 border-[#111111] bg-white">
+                    <button type="button" onclick="ui.detailQty=Math.max(1, ui.detailQty-1); render();" class="h-10 w-10 border-r-2 border-[#111111] font-black cursor-pointer">-</button>
+                    <span class="w-10 text-center text-sm font-black">${ui.detailQty}</span>
+                    <button type="button" onclick="ui.detailQty=Math.min(99, ui.detailQty+1); render();" class="h-10 w-10 border-l-2 border-[#111111] font-black cursor-pointer">+</button>
+                  </div>
+                  <button type="button" data-sakuga="impact" data-sakuga-label="THÊM!" onclick="addToCart('${p.id}', ui.detailQty, '${escapeHtml(selColor)}')" class="flex-1 rounded-lg border-2 border-[#111111] bg-white py-2.5 text-sm font-extrabold shadow-[3px_3px_0px_#111111] hover:bg-[#FAF9F6] cursor-pointer">Thêm vào giỏ</button>
+                  <button type="button" data-sakuga="impact" data-sakuga-label="MUA NGAY!" onclick="addToCart('${p.id}', ui.detailQty, '${escapeHtml(selColor)}'); navigate('#thanh-toan');" class="flex-1 rounded-lg border-2 border-[#111111] bg-[#FF5500] py-2.5 text-sm font-extrabold text-white shadow-[3px_3px_0px_#111111] hover:bg-[#E64800] cursor-pointer">Đặt mua ngay</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function viewCustomPrint() {
+        const s = db.settings;
+        const est = Math.max(30000, ui.estimatorGrams * ui.estimatorRate);
+        return `
+          <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 space-y-8">
+            <section class="bg-studio-dark manga-box-dark rounded-2xl p-6 text-white sm:p-10">
+              <span class="rounded-full border-2 border-[#FF5500] bg-[#181B22] px-3 py-1 text-xs font-black uppercase text-[#FF5500]">Dịch vụ Tự in 3D</span>
+              <h1 class="mt-4 text-3xl font-black sm:text-4xl">GỬI FILE 3D — IN TRÊN <span class="text-[#FF5500]">BAMBU LAB A1</span></h1>
+              <p class="mt-3 max-w-3xl text-sm text-zinc-300">Nhận file thiết kế cá nhân hoặc mẫu tải về (.STL, .3MF, .STEP, .OBJ). Công khai giá theo gram, kiểm tra lưới & tư vấn infill tận tình.</p>
+            </section>
+
+            <section class="manga-box rounded-2xl p-6 sm:p-8">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-2xl font-black">Bảng giá tham khảo công khai</h2>
+                <span class="rounded-lg border-2 border-[#111111] bg-[#FFF7ED] px-3 py-1 text-xs font-black text-[#FF5500]">Đơn tối thiểu: 30.000đ / đơn</span>
+              </div>
+              <div class="mt-5 overflow-x-auto">
+                <table class="w-full border-collapse text-left text-sm">
+                  <thead><tr class="bg-[#111111] text-white"><th class="px-4 py-3">Vật liệu</th><th class="px-4 py-3">Độ mịn</th><th class="px-4 py-3">Giá / gram</th><th class="px-4 py-3">Ứng dụng</th></tr></thead>
+                  <tbody class="divide-y divide-zinc-200">
+                    <tr><td class="px-4 py-3 font-extrabold">PLA / PLA+</td><td class="px-4 py-3">0.20mm</td><td class="px-4 py-3 font-black text-[#FF5500]">1.000 – 1.400đ/g</td><td class="px-4 py-3 text-zinc-600">Mô hình, decor, quà tặng</td></tr>
+                    <tr class="bg-[#FAF9F6]"><td class="px-4 py-3 font-extrabold">PETG Chịu lực</td><td class="px-4 py-3">0.16–0.20mm</td><td class="px-4 py-3 font-black text-[#FF5500]">1.200 – 1.700đ/g</td><td class="px-4 py-3 text-zinc-600">Giá đỡ tai nghe, khớp robot</td></tr>
+                    <tr><td class="px-4 py-3 font-extrabold">PLA Silk / Matte (Siêu mịn)</td><td class="px-4 py-3">0.12mm</td><td class="px-4 py-3 font-black text-[#FF5500]">1.500 – 1.900đ/g</td><td class="px-4 py-3 text-zinc-600">Figure, tượng chi tiết cao</td></tr>
+                    <tr class="bg-[#FAF9F6]"><td class="px-4 py-3 font-extrabold">TPU Dẻo 95A</td><td class="px-4 py-3">0.20mm</td><td class="px-4 py-3 font-black text-[#FF5500]">1.800 – 2.200đ/g</td><td class="px-4 py-3 text-zinc-600">Ốp chống sốc, gioăng, lốp RC</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="manga-box rounded-2xl p-6 sm:p-8 space-y-5">
+              <h2 class="text-2xl font-black">Ước tính nhanh chi phí theo gram</h2>
+              <div>
+                <div class="mb-1 flex justify-between text-xs font-extrabold uppercase"><span>Khối lượng dự kiến</span><span id="est-gram-badge" class="rounded bg-[#FF5500] px-2 py-0.5 text-white">${ui.estimatorGrams} gram</span></div>
+                <input type="range" min="10" max="400" step="5" value="${ui.estimatorGrams}" oninput="ui.estimatorGrams=Number(this.value); render();" class="h-3 w-full cursor-pointer accent-[#FF5500]" />
+              </div>
+              <div class="grid gap-3 sm:grid-cols-2">
+                ${[
+                  { r: 1200, t: "PLA/PLA+ Tiêu chuẩn (1.200đ/g)" },
+                  { r: 1500, t: "PETG / PLA Silk (1.500đ/g)" },
+                  { r: 1800, t: "Siêu mịn 0.12mm (1.800đ/g)" },
+                  { r: 2000, t: "TPU Nhựa dẻo (2.000đ/g)" },
+                ].map((opt) => `<button type="button" data-sakuga="impact" data-sakuga-label="CHỌN!" onclick="ui.estimatorRate=${opt.r}; render();" class="rounded-xl border-2 border-[#111111] p-3.5 text-left text-sm font-extrabold cursor-pointer ${ui.estimatorRate === opt.r ? "bg-[#FFF7ED] shadow-[4px_4px_0px_#FF5500]" : "bg-white"}">${opt.t}</button>`).join("")}
+              </div>
+              <div class="flex flex-wrap items-center justify-between rounded-xl bg-[#0F1115] p-5 text-white">
+                <span class="text-xs text-zinc-400">Dự kiến (${ui.estimatorGrams}g × ${formatVnd(ui.estimatorRate)}/g)</span>
+                <span class="text-3xl font-black text-[#FF5500]">~ ${formatVnd(est)}</span>
+              </div>
+            </section>
+
+            <section class="grid gap-6 lg:grid-cols-12">
+              <div class="manga-box rounded-2xl p-6 lg:col-span-5">
+                <h2 class="text-xl font-black">Khách hàng cần gửi file gì?</h2>
+                <ul class="mt-4 space-y-3 text-sm text-zinc-700">
+                  <li class="rounded-xl border bg-[#FAF9F6] p-3"><strong>1. Định dạng:</strong> <span class="font-black text-[#FF5500]">.STL, .3MF, .STEP, .OBJ</span></li>
+                  <li class="rounded-xl border bg-[#FAF9F6] p-3"><strong>2. Hoặc link mẫu:</strong> MakerWorld, Printables, Thingiverse kèm kích thước muốn in.</li>
+                  <li class="rounded-xl border bg-[#FAF9F6] p-3"><strong>3. Ghi chú:</strong> Loại nhựa, màu sắc, độ đặc (infill) & số lượng.</li>
+                </ul>
+              </div>
+              <div class="manga-box rounded-2xl bg-[#FFF7ED] p-6 lg:col-span-7">
+                <h2 class="text-xl font-black">Quét mã QR để nhắn tin gửi file & báo giá</h2>
+                <div class="mt-5 grid gap-6 sm:grid-cols-2">
+                  <div class="flex flex-col items-center rounded-xl border-2 border-[#111111] bg-white p-4">
+                    <canvas id="qr-zalo" class="h-40 w-40"></canvas>
+                    <p class="mt-2 text-xs font-extrabold">QR Zalo: ${escapeHtml(s.zaloPhone)}</p>
+                    <a href="${escapeHtml(s.zaloUrl)}" target="_blank" class="mt-2 rounded-lg border-2 border-[#111111] bg-[#FF5500] px-3 py-1.5 text-xs font-extrabold text-white">Mở Zalo ngay</a>
+                  </div>
+                  <div class="flex flex-col items-center rounded-xl border-2 border-[#111111] bg-white p-4">
+                    <canvas id="qr-fanpage" class="h-40 w-40"></canvas>
+                    <p class="mt-2 text-xs font-extrabold">QR Fanpage: ${escapeHtml(s.fanpageName)}</p>
+                    <a href="${escapeHtml(s.fanpageUrl)}" target="_blank" class="mt-2 rounded-lg border-2 border-[#111111] bg-[#111111] px-3 py-1.5 text-xs font-extrabold text-white">Nhắn Fanpage</a>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        `;
+      }
+
+      function viewCart() {
+        const total = db.cart.reduce((s, i) => s + i.price * i.quantity, 0);
+        if (db.cart.length === 0) {
+          return `<div class="mx-auto max-w-xl px-4 py-14 text-center"><div class="manga-box rounded-2xl p-10"><h1 class="text-xl font-black">Giỏ hàng đang trống</h1><p class="mt-2 text-sm text-zinc-600">Hãy thêm các sản phẩm in 3D vào giỏ trước nhé!</p><button type="button" data-sakuga="impact" onclick="navigate('#san-pham')" class="mt-5 rounded-lg border-2 border-[#111111] bg-[#FF5500] px-6 py-3 text-sm font-extrabold text-white shadow-[4px_4px_0px_#111111] cursor-pointer">Xem sản phẩm →</button></div></div>`;
+        }
+        return `
+          <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+            <h1 class="mb-6 text-3xl font-black">Giỏ hàng của bạn</h1>
+            <div class="grid gap-8 lg:grid-cols-12">
+              <div class="space-y-4 lg:col-span-8">
+                ${db.cart.map((item, idx) => `
+                  <div class="manga-box-sm flex flex-wrap items-center gap-4 rounded-2xl p-4">
+                    <img src="${item.imageUrl}" class="h-20 w-24 rounded-lg border-2 border-[#111111] object-cover" />
+                    <div class="flex-1 min-w-[160px]">
+                      <p class="font-black">${escapeHtml(item.name)}</p>
+                      <p class="text-xs text-zinc-500">${escapeHtml(item.material)}</p>
+                      <p class="mt-1 font-black text-[#FF5500]">${formatVnd(item.price)}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button onclick="db.cart[${idx}].quantity=Math.max(1,db.cart[${idx}].quantity-1); saveState(db); render();" class="h-8 w-8 rounded border-2 border-[#111111] font-black cursor-pointer">-</button>
+                      <span class="w-8 text-center font-black">${item.quantity}</span>
+                      <button onclick="db.cart[${idx}].quantity++; saveState(db); render();" class="h-8 w-8 rounded border-2 border-[#111111] font-black cursor-pointer">+</button>
+                      <button onclick="db.cart.splice(${idx},1); saveState(db); render();" class="ml-2 rounded border-2 border-[#111111] bg-red-50 px-2.5 py-1 text-xs font-bold text-red-600 cursor-pointer">Xóa</button>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+              <div class="lg:col-span-4">
+                <div class="manga-box rounded-2xl p-6">
+                  <h2 class="text-lg font-black">Tóm tắt đơn</h2>
+                  <div class="mt-4 flex justify-between border-t-2 border-[#111111] pt-4">
+                    <span class="font-black">Tổng cộng</span>
+                    <span class="text-2xl font-black text-[#FF5500]">${formatVnd(total)}</span>
+                  </div>
+                  <button type="button" data-sakuga="impact" data-sakuga-label="CHỐT ĐƠN!" onclick="navigate(getCurrentUser() ? '#thanh-toan' : '#dang-nhap')" class="mt-6 w-full rounded-lg border-2 border-[#111111] bg-[#FF5500] py-3 text-sm font-extrabold text-white shadow-[4px_4px_0px_#111111] cursor-pointer">
+                    ${getCurrentUser() ? "Tiến hành thanh toán →" : "Đăng nhập để đặt hàng →"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      window.submitLoginDemo = function (e) {
+        e.preventDefault();
+        const email = e.target.email.value.trim().toLowerCase();
+        const pass = e.target.pass.value;
+        const u = db.users.find((x) => x.email.toLowerCase() === email && x.pass === pass);
+        if (!u) { showToast("Email hoặc mật khẩu chưa đúng!", "error"); return; }
+        db.currentUserId = u.id;
+        saveState(db);
+        showToast("Đăng nhập thành công!");
+        navigate(db.cart.length ? "#thanh-toan" : "#home");
+      };
+
+      window.requestDemoOtp = function () {
+        const emailEl = document.getElementById("otp-email-input");
+        const email = emailEl ? emailEl.value.trim().toLowerCase() : "";
+        if (!email || !email.includes("@")) { showToast("Vui lòng nhập email hợp lệ!", "error"); return; }
+        ui.demoOtpEmail = email;
+        ui.demoOtp = String(Math.floor(100000 + Math.random() * 900000));
+        render();
+      };
+
+      window.verifyDemoOtp = function (e) {
+        e.preventDefault();
+        const code = document.getElementById("otp-code-input").value.trim();
+        if (!ui.demoOtp || code !== ui.demoOtp) { showToast("Mã OTP chưa đúng!", "error"); return; }
+        let u = db.users.find((x) => x.email.toLowerCase() === ui.demoOtpEmail);
+        if (!u) {
+          u = { id: "u-" + Date.now(), email: ui.demoOtpEmail, pass: "otp", fullName: ui.demoOtpEmail.split("@")[0], phone: "", address: "", role: "customer" };
+          db.users.push(u);
+        }
+        db.currentUserId = u.id;
+        ui.demoOtp = "";
+        saveState(db);
+        showToast("Đăng nhập nhanh qua Email thành công!");
+        navigate(db.cart.length ? "#thanh-toan" : "#home");
+      };
+
+      window.submitRegisterDemo = function (e) {
+        e.preventDefault();
+        const fullName = e.target.fullName.value.trim();
+        const email = e.target.email.value.trim().toLowerCase();
+        const pass = e.target.pass.value;
+        if (!fullName || !email || pass.length < 6) { showToast("Vui lòng nhập đủ thông tin (mật khẩu >= 6 ký tự)!", "error"); return; }
+        if (db.users.some((x) => x.email.toLowerCase() === email)) { showToast("Email đã tồn tại!", "error"); return; }
+        const u = { id: "u-" + Date.now(), email, pass, fullName, phone: e.target.phone.value.trim(), address: e.target.address.value.trim(), role: "customer" };
+        db.users.push(u);
+        db.currentUserId = u.id;
+        saveState(db);
+        showToast("Tạo tài khoản thành công!");
+        navigate(db.cart.length ? "#thanh-toan" : "#home");
+      };
+
+      function viewLogin() {
+        return `
+          <div class="mx-auto max-w-xl px-4 py-12 sm:px-6">
+            <div class="manga-box overflow-hidden rounded-2xl">
+              <div class="bg-studio-dark border-b-4 border-[#FF5500] px-6 py-5 text-white">
+                <h1 class="text-2xl font-black">Đăng nhập để đặt hàng</h1>
+                <p class="text-xs text-zinc-400">Hỗ trợ mật khẩu, đăng nhập nhanh qua Email hoặc đăng ký mới</p>
+              </div>
+              <div class="grid grid-cols-3 border-b-2 border-[#111111] bg-[#FAF9F6] text-xs font-extrabold">
+                <button onclick="ui.authTab='login'; render();" class="py-3 cursor-pointer ${ui.authTab === "login" ? "bg-[#FF5500] text-white" : ""}">Mật khẩu</button>
+                <button onclick="ui.authTab='otp'; render();" class="border-x-2 border-[#111111] py-3 cursor-pointer ${ui.authTab === "otp" ? "bg-[#FF5500] text-white" : ""}">Nhanh qua Email</button>
+                <button onclick="ui.authTab='register'; render();" class="py-3 cursor-pointer ${ui.authTab === "register" ? "bg-[#FF5500] text-white" : ""}">Đăng ký</button>
+              </div>
+              <div class="p-6">
+                ${
+                  ui.authTab === "login"
+                    ? `<form onsubmit="submitLoginDemo(event)" class="space-y-4">
+                        <input name="email" type="email" required value="khach@3dcq.vn" placeholder="Email" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm font-medium" />
+                        <input name="pass" type="password" required value="Khach@123" placeholder="Mật khẩu" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm font-medium" />
+                        <button type="submit" data-sakuga="impact" class="w-full rounded-lg border-2 border-[#111111] bg-[#FF5500] py-3 text-sm font-extrabold text-white shadow-[3px_3px_0px_#111111] cursor-pointer">Đăng nhập ngay</button>
+                        <p class="text-xs text-zinc-500">Demo sẵn: <code>khach@3dcq.vn</code> / <code>Khach@123</code></p>
+                      </form>`
+                    : ui.authTab === "otp"
+                      ? `<div class="space-y-4">
+                          <input id="otp-email-input" type="email" value="${escapeHtml(ui.demoOtpEmail)}" placeholder="Nhập email của bạn..." class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm" />
+                          <button type="button" onclick="requestDemoOtp()" class="w-full rounded-lg border-2 border-[#111111] bg-[#111111] py-2.5 text-sm font-extrabold text-white cursor-pointer">Gửi mã xác nhận Email (Demo)</button>
+                          ${ui.demoOtp ? `<div class="rounded-xl border-2 border-[#FF5500] bg-[#FFF7ED] p-3 text-xs">Mã OTP Demo: <strong class="bg-[#111111] text-white px-2 py-0.5 rounded">${ui.demoOtp}</strong></div>
+                          <form onsubmit="verifyDemoOtp(event)" class="space-y-3"><input id="otp-code-input" placeholder="Nhập 6 số OTP" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm" /><button type="submit" data-sakuga="impact" class="w-full rounded-lg border-2 border-[#111111] bg-[#FF5500] py-2.5 text-sm font-extrabold text-white cursor-pointer">Xác nhận OTP & Đăng nhập</button></form>` : ""}
+                        </div>`
+                      : `<form onsubmit="submitRegisterDemo(event)" class="space-y-3">
+                          <input name="fullName" required placeholder="Họ và tên *" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm" />
+                          <input name="email" type="email" required placeholder="Email *" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm" />
+                          <input name="pass" type="password" required minlength="6" placeholder="Mật khẩu (>= 6 ký tự) *" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm" />
+                          <input name="phone" placeholder="Số điện thoại" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm" />
+                          <input name="address" placeholder="Địa chỉ" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm" />
+                          <button type="submit" data-sakuga="impact" class="w-full rounded-lg border-2 border-[#111111] bg-[#FF5500] py-3 text-sm font-extrabold text-white cursor-pointer">Đăng ký & Đăng nhập</button>
+                        </form>`
+                }
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      window.submitCheckoutDemo = function (e) {
+        e.preventDefault();
+        const u = getCurrentUser();
+        if (!u) { navigate("#dang-nhap"); return; }
+        const f = e.target;
+        const fullName = f.fullName.value.trim();
+        const phone = f.phone.value.trim();
+        const email = f.email.value.trim();
+        const address = f.address.value.trim();
+        const paymentMethod = f.paymentMethod.value;
+        if (!fullName || !phone || !email || !address || (paymentMethod !== "cod" && paymentMethod !== "vietqr")) {
+          showToast("Vui lòng điền ĐẦY ĐỦ Họ tên, SĐT, Email, Địa chỉ và chọn COD / VietQR!", "error");
+          return;
+        }
+        const total = db.cart.reduce((s, i) => s + i.price * i.quantity, 0);
+        const code = "CQ" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.floor(1000 + Math.random() * 9000);
+        db.orders.unshift({
+          orderCode: code,
+          userId: u.id,
+          fullName, phone, email, address,
+          note: f.note.value.trim(),
+          paymentMethod,
+          paymentStatus: "unpaid",
+          status: "pending",
+          items: db.cart.slice(),
+          totalAmount: total,
+          createdAt: new Date().toISOString(),
+        });
+        db.cart = [];
+        saveState(db);
+        showToast("Đặt hàng thành công! Đã tạo email xác nhận đơn.");
+        navigate("#don-hang/" + code);
+      };
+
+      function viewCheckout() {
+        const u = getCurrentUser();
+        if (!u) return `<div class="mx-auto max-w-xl px-4 py-14 text-center"><div class="manga-box rounded-2xl p-8"><h1 class="text-xl font-black">Vui lòng đăng nhập để đặt hàng</h1><button onclick="navigate('#dang-nhap')" class="mt-4 rounded-lg border-2 border-[#111111] bg-[#FF5500] px-5 py-2.5 text-sm font-extrabold text-white cursor-pointer">Đăng nhập ngay</button></div></div>`;
+        if (!db.cart.length) return viewCart();
+        const total = db.cart.reduce((s, i) => s + i.price * i.quantity, 0);
+        return `
+          <div class="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+            <h1 class="mb-6 text-3xl font-black">Thanh toán đơn hàng</h1>
+            <form onsubmit="submitCheckoutDemo(event)" novalidate class="grid gap-8 lg:grid-cols-12">
+              <div class="manga-box rounded-2xl p-6 space-y-4 lg:col-span-7">
+                <h2 class="text-lg font-black">Thông tin bắt buộc (Thiếu không thể đặt)</h2>
+                <input name="fullName" required value="${escapeHtml(u.fullName)}" placeholder="Họ và tên *" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm" />
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <input name="phone" required value="${escapeHtml(u.phone)}" placeholder="Số điện thoại *" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm" />
+                  <input name="email" type="email" required value="${escapeHtml(u.email)}" placeholder="Email nhận xác nhận *" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm" />
+                </div>
+                <input name="address" required value="${escapeHtml(u.address)}" placeholder="Địa chỉ giao hàng chi tiết *" class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm" />
+                <textarea name="note" rows="2" placeholder="Ghi chú đơn hàng..." class="w-full rounded-lg border-2 border-[#111111] px-3.5 py-2.5 text-sm"></textarea>
+                <div>
+                  <p class="mb-2 text-xs font-black uppercase">Hình thức thanh toán *</p>
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <label class="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-[#111111] bg-white p-3.5 font-bold"><input type="radio" name="paymentMethod" value="cod" checked class="accent-[#FF5500]" /> Ship COD (Nhận hàng trả tiền)</label>
+                    <label class="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-[#111111] bg-[#FFF7ED] p-3.5 font-bold"><input type="radio" name="paymentMethod" value="vietqr" class="accent-[#FF5500]" /> Thanh toán trước VietQR</label>
+                  </div>
+                </div>
+              </div>
+              <div class="manga-box rounded-2xl p-6 lg:col-span-5 h-fit">
+                <h2 class="text-lg font-black">Sản phẩm (${db.cart.length})</h2>
+                <div class="mt-3 space-y-2 text-sm">
+                  ${db.cart.map((i) => `<div class="flex justify-between"><span>${escapeHtml(i.name)} × ${i.quantity}</span><strong>${formatVnd(i.price * i.quantity)}</strong></div>`).join("")}
+                </div>
+                <div class="mt-4 flex justify-between border-t-2 border-[#111111] pt-3"><span class="font-black">Tổng cộng</span><span class="text-2xl font-black text-[#FF5500]">${formatVnd(total)}</span></div>
+                <button type="submit" data-sakuga="impact" data-sakuga-label="ĐẶT HÀNG!" class="mt-5 w-full rounded-lg border-2 border-[#111111] bg-[#FF5500] py-3 text-sm font-extrabold text-white shadow-[4px_4px_0px_#111111] cursor-pointer">Xác nhận đặt hàng</button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+      function viewOrderSuccess(code) {
+        const ord = db.orders.find((o) => o.orderCode === code);
+        if (!ord) return `<div class="mx-auto max-w-xl px-4 py-14 text-center"><div class="manga-box rounded-2xl p-8"><p class="font-black">Không tìm thấy đơn hàng #${escapeHtml(code)}</p></div></div>`;
+        const s = db.settings;
+        const qrUrl = `https://img.vietqr.io/image/${encodeURIComponent(s.bankId)}-${encodeURIComponent(s.accountNo)}-compact2.png?amount=${ord.totalAmount}&addInfo=${encodeURIComponent("3DCQ " + ord.orderCode)}&accountName=${encodeURIComponent(s.accountName)}`;
+        return `
+          <div class="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+            <div class="manga-box overflow-hidden rounded-2xl">
+              <div class="bg-studio-dark border-b-4 border-[#FF5500] p-6 text-white">
+                <p class="text-xs font-black text-[#FF5500]">✓ ĐÃ ĐẶT HÀNG THÀNH CÔNG!</p>
+                <h1 class="text-2xl font-black">Đơn hàng #${escapeHtml(ord.orderCode)}</h1>
+                <p class="mt-2 text-xs text-zinc-300">✉️ Đã xác nhận đơn hàng qua email <strong>${escapeHtml(ord.email)}</strong> (Demo).</p>
+              </div>
+              <div class="grid gap-6 p-6 lg:grid-cols-12">
+                <div class="space-y-3 text-sm lg:col-span-7">
+                  <p><strong>Người nhận:</strong> ${escapeHtml(ord.fullName)} • <strong>SĐT:</strong> ${escapeHtml(ord.phone)}</p>
+                  <p><strong>Địa chỉ:</strong> ${escapeHtml(ord.address)}</p>
+                  <p><strong>Thanh toán:</strong> ${ord.paymentMethod === "vietqr" ? "Thanh toán trước qua VietQR" : "Ship COD"}</p>
+                  <div class="border-t-2 border-[#111111] pt-3 space-y-2">
+                    ${ord.items.map((i) => `<div class="flex justify-between"><span>${escapeHtml(i.name)} × ${i.quantity}</span><strong>${formatVnd(i.price * i.quantity)}</strong></div>`).join("")}
+                  </div>
+                  <div class="flex justify-between border-t-2 border-[#111111] pt-3 font-black"><span>Tổng thanh toán</span><span class="text-xl text-[#FF5500]">${formatVnd(ord.totalAmount)}</span></div>
+                </div>
+                <div class="lg:col-span-5">
+                  ${
+                    ord.paymentMethod === "vietqr"
+                      ? `<div class="rounded-2xl border-2 border-[#111111] bg-[#FFF7ED] p-5 text-center"><p class="text-xs font-black uppercase text-[#FF5500]">Quét mã VietQR để chuyển khoản</p><img src="${qrUrl}" alt="VietQR" class="mx-auto mt-3 w-56 rounded-xl border-2 border-[#111111] bg-white p-2" /><p class="mt-2 text-xs">Nội dung CK: <strong>3DCQ ${escapeHtml(ord.orderCode)}</strong></p></div>`
+                      : `<div class="rounded-2xl border-2 border-[#111111] bg-[#FAF9F6] p-5 text-sm"><strong>Ship COD:</strong> Thanh toán ${formatVnd(ord.totalAmount)} khi nhận hàng.</div>`
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function viewAccount() {
+        const u = getCurrentUser();
+        if (!u) return viewLogin();
+        const myOrders = db.orders.filter((o) => o.userId === u.id);
+        return `
+          <div class="mx-auto max-w-4xl px-4 py-10 sm:px-6 space-y-6">
+            <div class="manga-box flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6">
+              <div><h1 class="text-2xl font-black">${escapeHtml(u.fullName)}</h1><p class="text-sm text-zinc-600">${escapeHtml(u.email)}</p></div>
+              <button onclick="db.currentUserId=null; saveState(db); navigate('#home');" class="rounded-lg border-2 border-[#111111] bg-white px-4 py-2 text-xs font-extrabold cursor-pointer">Đăng xuất</button>
+            </div>
+            <div class="manga-box rounded-2xl p-6">
+              <h2 class="text-xl font-black">Lịch sử đơn hàng (${myOrders.length})</h2>
+              <div class="mt-4 space-y-3">
+                ${myOrders.length ? myOrders.map((o) => `<a href="#don-hang/${o.orderCode}" onclick="navigate('#don-hang/${o.orderCode}'); return false;" class="flex justify-between rounded-xl border-2 border-[#111111] bg-[#FAF9F6] p-4 hover:bg-[#FFF7ED]"><div><strong>#${o.orderCode}</strong><p class="text-xs text-zinc-500">${o.items.length} sản phẩm • ${o.paymentMethod.toUpperCase()}</p></div><strong class="text-[#FF5500]">${formatVnd(o.totalAmount)}</strong></a>`).join("") : `<p class="text-sm text-zinc-500">Chưa có đơn hàng nào.</p>`}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ===========================================================
+         7. TRANG ADMIN DEMO (ĐĂNG SẢN PHẨM, QUẢN LÝ ĐƠN, DANH MỤC)
+         =========================================================== */
+      window.adminHandleImageFile = function (input) {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          ui.pendingProductImg = ev.target.result;
+          const urlInput = document.getElementById("admin-prod-img");
+          if (urlInput) urlInput.value = "(Đã chọn ảnh từ máy)";
+        };
+        reader.readAsDataURL(file);
+      };
+
+      window.adminSaveProduct = function (e) {
+        e.preventDefault();
+        const f = e.target;
+        const name = f.name.value.trim();
+        const price = Number(f.price.value);
+        const description = f.description.value.trim();
+        if (!name || !price || !description) { showToast("Điền đủ tên, giá, mô tả!", "error"); return; }
+        const imgUrl = ui.pendingProductImg || (f.imageUrl.value.startsWith("(Đã chọn") ? PRODUCT_IMAGES.astro : f.imageUrl.value.trim() || PRODUCT_IMAGES.astro);
+        const payload = {
+          id: ui.editingProductId || "prod-" + Date.now(),
+          name,
+          categorySlug: f.categorySlug.value,
+          price,
+          description,
+          material: f.material.value.trim() || "PLA+",
+          dimensions: f.dimensions.value.trim() || "Tùy chỉnh",
+          printTime: f.printTime.value.trim() || "4 giờ",
+          colorOptions: f.colorOptions.value.split(",").map((x) => x.trim()).filter(Boolean),
+          imageUrl: imgUrl,
+          inStock: f.inStock.checked,
+          featured: f.featured.checked,
+        };
+        if (ui.editingProductId) {
+          const idx = db.products.findIndex((p) => p.id === ui.editingProductId);
+          if (idx !== -1) db.products[idx] = payload;
+          showToast("Đã cập nhật sản phẩm!");
+        } else {
+          db.products.unshift(payload);
+          showToast("Đã đăng sản phẩm mới!");
+        }
+        ui.editingProductId = "";
+        ui.pendingProductImg = "";
+        ui.showProductForm = false;
+        saveState(db);
+        render();
+      };
+
+      function viewAdmin() {
+        const u = getCurrentUser();
+        if (!u || u.role !== "admin") {
+          return `
+            <div class="min-h-screen bg-zinc-100 px-4 py-12">
+              <div class="mx-auto max-w-md rounded-xl border border-zinc-200 bg-white p-8 shadow-sm">
+                <button onclick="navigate('#home')" class="mb-4 text-xs font-bold text-zinc-500 hover:text-black cursor-pointer">← Quay lại Web Shop</button>
+                <h1 class="text-xl font-bold">Quản trị Shop in 3D CQ (Demo)</h1>
+                <form onsubmit="submitLoginDemo(event)" class="mt-4 space-y-3">
+                  <input name="email" type="email" value="admin@3dcq.vn" class="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" />
+                  <input name="pass" type="password" value="Admin@123" class="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" />
+                  <button type="submit" class="w-full rounded-lg bg-[#111111] py-2.5 text-sm font-bold text-white hover:bg-[#FF5500] cursor-pointer">Đăng nhập Admin Demo</button>
+                </form>
+                <p class="mt-3 text-xs text-zinc-500">Mặc định: <code>admin@3dcq.vn</code> / <code>Admin@123</code></p>
+              </div>
+            </div>
+          `;
+        }
+
+        const editing = ui.editingProductId ? db.products.find((p) => p.id === ui.editingProductId) : null;
+        return `
+          <div class="min-h-screen bg-zinc-50 text-[#111111]">
+            <header class="border-b border-zinc-200 bg-white px-4 py-4 sm:px-6">
+              <div class="mx-auto flex max-w-7xl items-center justify-between">
+                <div class="flex items-center gap-3">
+                  <button onclick="navigate('#home')" class="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold hover:bg-zinc-100 cursor-pointer">← Xem Web Shop</button>
+                  <span class="font-bold">🛡️ Admin Demo • Shop in 3D CQ</span>
+                </div>
+                <button onclick="db.currentUserId=null; saveState(db); navigate('#home');" class="text-xs font-bold text-red-600 cursor-pointer">Đăng xuất</button>
+              </div>
+            </header>
+            <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 space-y-6">
+              <div class="flex flex-wrap gap-2 border-b border-zinc-200 pb-4">
+                <button onclick="ui.adminTab='products'; render();" class="rounded-lg px-4 py-2 text-sm font-bold cursor-pointer ${ui.adminTab === "products" ? "bg-[#111111] text-white" : "bg-white border"}">Sản phẩm (${db.products.length})</button>
+                <button onclick="ui.adminTab='orders'; render();" class="rounded-lg px-4 py-2 text-sm font-bold cursor-pointer ${ui.adminTab === "orders" ? "bg-[#111111] text-white" : "bg-white border"}">Đơn hàng (${db.orders.length})</button>
+                <button onclick="ui.adminTab='categories'; render();" class="rounded-lg px-4 py-2 text-sm font-bold cursor-pointer ${ui.adminTab === "categories" ? "bg-[#111111] text-white" : "bg-white border"}">Danh mục (${db.categories.length})</button>
+              </div>
+
+              ${
+                ui.adminTab === "products"
+                  ? `<div class="space-y-5">
+                      <div class="flex justify-between items-center">
+                        <h2 class="text-xl font-bold">Quản lý sản phẩm đã in</h2>
+                        <button onclick="ui.editingProductId=''; ui.pendingProductImg=''; ui.showProductForm=!ui.showProductForm; render();" class="rounded-lg bg-[#FF5500] px-4 py-2 text-sm font-bold text-white cursor-pointer">${ui.showProductForm ? "Đóng form" : "+ Đăng sản phẩm mới"}</button>
+                      </div>
+                      ${
+                        ui.showProductForm
+                          ? `<form onsubmit="adminSaveProduct(event)" class="rounded-xl border bg-white p-6 space-y-4">
+                              <div class="grid gap-4 sm:grid-cols-3">
+                                <input name="name" required value="${escapeHtml(editing ? editing.name : "")}" placeholder="Tên sản phẩm *" class="rounded-lg border px-3 py-2 text-sm" />
+                                <select name="categorySlug" class="rounded-lg border px-3 py-2 text-sm">
+                                  ${db.categories.map((c) => `<option value="${c.slug}" ${(editing && editing.categorySlug === c.slug) ? "selected" : ""}>${escapeHtml(c.name)}</option>`).join("")}
+                                </select>
+                                <input name="price" type="number" required value="${editing ? editing.price : 150000}" placeholder="Giá (VNĐ) *" class="rounded-lg border px-3 py-2 text-sm" />
+                                <input name="material" value="${escapeHtml(editing ? editing.material : "PLA+")}" placeholder="Chất liệu" class="rounded-lg border px-3 py-2 text-sm" />
+                                <input name="dimensions" value="${escapeHtml(editing ? editing.dimensions : "120x100x150mm")}" placeholder="Kích thước" class="rounded-lg border px-3 py-2 text-sm" />
+                                <input name="printTime" value="${escapeHtml(editing ? editing.printTime : "4 giờ")}" placeholder="Thời gian in" class="rounded-lg border px-3 py-2 text-sm" />
+                              </div>
+                              <div class="grid gap-4 sm:grid-cols-2">
+                                <input name="colorOptions" value="${escapeHtml(editing ? editing.colorOptions.join(", ") : "Đen - Cam, Trắng")}" placeholder="Phối màu (cách nhau dấu phẩy)" class="rounded-lg border px-3 py-2 text-sm" />
+                                <div class="flex gap-2">
+                                  <input id="admin-prod-img" name="imageUrl" value="${escapeHtml(editing ? editing.imageUrl : "")}" placeholder="URL ảnh hoặc chọn file từ máy..." class="flex-1 rounded-lg border px-3 py-2 text-sm" />
+                                  <label class="cursor-pointer rounded-lg border bg-zinc-100 px-3 py-2 text-xs font-bold">Tải ảnh<input type="file" accept="image/*" onchange="adminHandleImageFile(this)" class="sr-only" /></label>
+                                </div>
+                              </div>
+                              <textarea name="description" required rows="3" placeholder="Mô tả chi tiết sản phẩm *" class="w-full rounded-lg border px-3 py-2 text-sm">${escapeHtml(editing ? editing.description : "")}</textarea>
+                              <div class="flex gap-6 text-sm font-semibold">
+                                <label><input type="checkbox" name="inStock" ${!editing || editing.inStock ? "checked" : ""} /> Còn hàng</label>
+                                <label><input type="checkbox" name="featured" ${editing && editing.featured ? "checked" : ""} /> Nổi bật</label>
+                              </div>
+                              <button type="submit" class="rounded-lg bg-[#111111] px-5 py-2 text-sm font-bold text-white hover:bg-[#FF5500] cursor-pointer">${editing ? "Lưu thay đổi" : "Đăng sản phẩm"}</button>
+                            </form>`
+                          : ""
+                      }
+                      <div class="overflow-x-auto rounded-xl border bg-white">
+                        <table class="w-full text-left text-sm">
+                          <thead><tr class="border-b bg-zinc-50 text-xs uppercase text-zinc-500"><th class="p-3">Sản phẩm</th><th class="p-3">Giá</th><th class="p-3 text-right">Thao tác</th></tr></thead>
+                          <tbody class="divide-y">
+                            ${db.products.map((p) => `<tr><td class="p-3 font-bold">${escapeHtml(p.name)}</td><td class="p-3 font-bold text-[#FF5500]">${formatVnd(p.price)}</td><td class="p-3 text-right space-x-2"><button onclick="ui.editingProductId='${p.id}'; ui.showProductForm=true; render();" class="rounded border px-2.5 py-1 text-xs font-bold cursor-pointer">Sửa</button><button onclick="db.products=db.products.filter(x=>x.id!=='${p.id}'); saveState(db); render();" class="rounded border border-red-200 px-2.5 py-1 text-xs font-bold text-red-600 cursor-pointer">Xóa</button></td></tr>`).join("")}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>`
+                  : ui.adminTab === "orders"
+                    ? `<div class="space-y-3">${db.orders.length ? db.orders.map((o) => `<div class="rounded-xl border bg-white p-4 flex flex-wrap justify-between gap-3"><div><strong>#${o.orderCode}</strong> (${o.paymentMethod.toUpperCase()})<p class="text-xs text-zinc-600">${escapeHtml(o.fullName)} • ${escapeHtml(o.phone)} • ${escapeHtml(o.address)}</p></div><strong class="text-[#FF5500]">${formatVnd(o.totalAmount)}</strong></div>`).join("") : `<div class="rounded-xl border bg-white p-8 text-center text-sm text-zinc-500">Chưa có đơn hàng nào trong phiên demo.</div>`}</div>`
+                    : `<div class="rounded-xl border bg-white p-6 max-w-lg space-y-4">
+                        <h2 class="font-bold">Quản lý phân loại (Đồng bộ menu 3 gạch)</h2>
+                        <form onsubmit="event.preventDefault(); const n=this.catName.value.trim(); if(!n) return; db.categories.push({id:'cat-'+Date.now(), name:n, slug:slugifyVi(n), description:this.catDesc.value.trim()}); saveState(db); render();" class="space-y-2">
+                          <input name="catName" required placeholder="Tên phân loại mới" class="w-full rounded-lg border px-3 py-2 text-sm" />
+                          <input name="catDesc" placeholder="Mô tả ngắn" class="w-full rounded-lg border px-3 py-2 text-sm" />
+                          <button type="submit" class="rounded-lg bg-[#111111] px-4 py-2 text-xs font-bold text-white cursor-pointer">+ Thêm phân loại</button>
+                        </form>
+                        <div class="space-y-2">
+                          ${db.categories.map((c) => `<div class="flex justify-between rounded-lg border bg-zinc-50 px-3 py-2 text-sm"><span><strong>${escapeHtml(c.name)}</strong> (/${c.slug})</span><button onclick="db.categories=db.categories.filter(x=>x.id!=='${c.id}'); saveState(db); render();" class="text-xs font-bold text-red-600 cursor-pointer">Xóa</button></div>`).join("")}
+                        </div>
+                      </div>`
+              }
+            </div>
+          </div>
+        `;
+      }
+
+      /* ===========================================================
+         8. MAIN ROUTER RENDER
+         =========================================================== */
+      function renderQrCanvases() {
+        if (typeof QRCode === "undefined") return;
+        const z = document.getElementById("qr-zalo");
+        const f = document.getElementById("qr-fanpage");
+        if (z) QRCode.toCanvas(z, db.settings.zaloUrl, { width: 160, margin: 1 }, function () {});
+        if (f) QRCode.toCanvas(f, db.settings.fanpageUrl, { width: 160, margin: 1 }, function () {});
+      }
+
+      window.render = function () {
+        const route = getRoute();
+        renderHeader();
+        renderDrawer();
+        const main = document.getElementById("app-main");
+
+        if (route === "may-va-nhua") main.innerHTML = viewPrinterAndMaterials();
+        else if (route === "san-pham") main.innerHTML = viewCatalog();
+        else if (route.startsWith("san-pham/")) main.innerHTML = viewProductDetail(route.replace("san-pham/", ""));
+        else if (route === "tu-in") { main.innerHTML = viewCustomPrint(); renderQrCanvases(); }
+        else if (route === "gio-hang") main.innerHTML = viewCart();
+        else if (route === "dang-nhap") main.innerHTML = viewLogin();
+        else if (route === "thanh-toan") main.innerHTML = viewCheckout();
+        else if (route === "tai-khoan") main.innerHTML = viewAccount();
+        else if (route.startsWith("don-hang/")) main.innerHTML = viewOrderSuccess(route.replace("don-hang/", ""));
+        else if (route === "admin") main.innerHTML = viewAdmin();
+        else main.innerHTML = viewHome();
+
+        renderFooter();
+      };
+
+      // Expose state helpers cho inline handlers
+      window.db = db;
+      window.ui = ui;
+      window.saveState = saveState;
+      window.getCurrentUser = getCurrentUser;
+      window.slugifyVi = slugifyVi;
+
+      window.addEventListener("hashchange", render);
+      render();
+    })();
+  </script>
+</body>
+</html>
